@@ -16,7 +16,7 @@ internal/httpapi/ обслуживает /api/pilot, internal/build/ коорд�
 
 ## Данные
 
-internal/catalog/ и internal/import/ · раздельные наблюдения, паспорт и предложение. migrations/ · версионирование. Уточнять [источник поля](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/main/04-domain/data-sources/source-priority.md).
+internal/catalog/ и internal/import/ · раздельные наблюдения, паспорт и предложение. migrations/ · версионирование. Уточнять [источник поля](https://github.com/ytvee-dev/game-setup-configurator/wiki/Home).
 
 ## Интеграции
 

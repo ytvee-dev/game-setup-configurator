@@ -8,4 +8,4 @@ Use the project-local agent policy in `.agents/AGENTS.md`.
 
 ---
 
-[Вики](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/main/11-development-workflow/README.md) · [Адаптированный указатель WebDev Agent Kit](https://github.com/ytvee-dev/webdev-agent-kit/blob/v1.10.0/templates/root-pointers/AGENTS.codex.md)
+[Вики](../specs/README.md) · [Адаптированный указатель WebDev Agent Kit](https://github.com/ytvee-dev/webdev-agent-kit/blob/v1.10.0/templates/root-pointers/AGENTS.codex.md)

@@ -16,11 +16,11 @@ src/features/ · welcome, catalog, part-picker, build, compatibility, budget, ch
 
 ## Оформление
 
-Vite + React + TypeScript, Radix и shadcn/ui, Tailwind, Lucide. До вёрстки сверить [экраны](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/main/05-ux-ui/screens/README.md) и переходы.
+Vite + React + TypeScript, Radix и shadcn/ui, Tailwind, Lucide. До вёрстки сверить [экраны](https://github.com/ytvee-dev/game-setup-configurator/wiki/Home) и переходы.
 
 ## Состояние и данные
 
-src/session/ владеет IndexedDB. src/api/ связывает серверные типы и ошибки. Меняя контекст или чат, читать [ревизии](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/main/07-api-contracts/README.md#revision).
+src/session/ владеет IndexedDB. src/api/ связывает серверные типы и ошибки. Меняя контекст или чат, читать [ревизии](https://github.com/ytvee-dev/game-setup-configurator/wiki/07-api-contracts#revision).
 
 ## Проверка
 
