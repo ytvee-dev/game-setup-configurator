@@ -1,7 +1,9 @@
 :8080 {
 	@publicApi path /api/health /api/pilot/*
 	handle @publicApi {
-		reverse_proxy backend:8090
+		reverse_proxy backend:8090 {
+			header_up X-Real-IP {remote_host}
+		}
 	}
 
 	@privateRoutes path /api /api/* /_ /_/*
