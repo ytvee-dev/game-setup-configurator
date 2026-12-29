@@ -1,0 +1,124 @@
+.catalog-list {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  color: var(--color-ink);
+}
+
+.catalog-form,
+.catalog-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.catalog-form > label {
+  display: grid;
+  flex: 1 1 160px;
+  min-width: 0;
+  gap: 4px;
+}
+
+.catalog-list :is(input[type="search"], select, button, summary) {
+  min-height: 44px;
+}
+
+.catalog-list :is(input[type="search"], select, button) {
+  padding: 6px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.catalog-list :is(input, select, summary):focus-visible {
+  outline: 2px solid var(--color-action);
+  outline-offset: 2px;
+}
+
+.catalog-list :is(a, button) {
+  color: var(--color-action);
+}
+
+.catalog-list a {
+  text-decoration: underline;
+}
+
+.catalog-list button:is(:disabled, [aria-disabled="true"]) {
+  color: var(--color-secondary);
+  cursor: default;
+}
+
+.catalog-filters {
+  flex: 1 0 100%;
+}
+
+.catalog-filters summary {
+  width: fit-content;
+  padding-block: 10px;
+  cursor: pointer;
+}
+
+.catalog-filters fieldset {
+  margin-block: 4px;
+}
+
+.catalog-option {
+  display: inline-flex;
+  min-height: 44px;
+  margin-inline-end: 12px;
+  align-items: center;
+  gap: 6px;
+}
+
+.catalog-status,
+.catalog-observed {
+  color: var(--color-secondary);
+}
+
+.catalog-products {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.catalog-product {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+.catalog-product-info {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.catalog-product :is(h3, .catalog-price) {
+  font-weight: 600;
+}
+
+.catalog-product img,
+.catalog-no-photo {
+  width: 72px;
+  height: 72px;
+  border-radius: 8px;
+  background: var(--color-muted);
+}
+
+.catalog-product img {
+  object-fit: contain;
+}
+
+.catalog-no-photo {
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--color-secondary);
+}

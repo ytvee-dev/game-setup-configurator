@@ -1,0 +1,72 @@
+.part-picker-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgb(17 27 33 / 55%);
+}
+
+.part-picker {
+  position: fixed;
+  inset: 16px 0;
+  z-index: 21;
+  width: min(920px, calc(100% - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: clamp(12px, 3vw, 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.part-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.part-picker-header h2 {
+  overflow-wrap: anywhere;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.part-picker-header button {
+  display: grid;
+  flex: 0 0 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+}
+
+@media (min-width: 701px) {
+  .part-picker .catalog-list {
+    grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr);
+    align-items: start;
+  }
+
+  .part-picker .catalog-form {
+    grid-row: 1 / span 4;
+    align-items: stretch;
+  }
+
+  .part-picker .catalog-list > :not(.catalog-form) {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 600px) {
+  .part-picker {
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+}

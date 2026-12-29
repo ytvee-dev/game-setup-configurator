@@ -1,0 +1,73 @@
+.compatibility-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.compatibility-panel h2,
+.compatibility-panel h3 {
+  margin: 0;
+  font-weight: 700;
+}
+
+.compatibility-panel__checks {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.compatibility-panel details,
+.compatibility-panel__status,
+.compatibility-panel__advice {
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.compatibility-panel summary,
+.compatibility-panel__status {
+  min-height: 44px;
+  padding: 10px 12px;
+}
+
+.compatibility-panel summary {
+  cursor: pointer;
+}
+
+.compatibility-panel :is(summary, a):focus-visible {
+  outline: 2px solid var(--color-action);
+  outline-offset: -2px;
+}
+
+.compatibility-panel__details,
+.compatibility-panel__advice {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.compatibility-panel__advice {
+  padding-top: 10px;
+}
+
+.compatibility-panel :is(p, dl, dd) {
+  margin: 0;
+}
+
+.compatibility-panel dt {
+  font-weight: 600;
+}
+
+.compatibility-panel :is(.compatibility-panel__positions, .compatibility-panel__advice ul) {
+  margin: 0;
+  padding-inline-start: 20px;
+  list-style: disc;
+}
+
+.compatibility-panel a {
+  color: var(--color-action);
+  text-decoration: underline;
+}

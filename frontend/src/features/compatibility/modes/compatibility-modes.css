@@ -1,0 +1,58 @@
+.compatibility-modes {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.compatibility-modes :is(h2, h3, p, dl, dd, ul) {
+  margin: 0;
+}
+
+.compatibility-modes :is(h2, h3) {
+  font-weight: 700;
+}
+
+.compatibility-modes__card {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.compatibility-modes dl {
+  display: grid;
+  gap: 2px 12px;
+}
+
+.compatibility-modes dd + dt {
+  margin-top: 6px;
+}
+
+.compatibility-modes dd {
+  font-weight: 600;
+}
+
+.compatibility-modes ul {
+  padding-inline-start: 20px;
+  list-style: disc;
+}
+
+.compatibility-modes__notice {
+  padding: 8px 10px;
+  border-inline-start: 3px solid var(--color-secondary);
+  background: var(--color-muted);
+}
+
+@media (min-width: 601px) {
+  .compatibility-modes dl {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 6px 12px;
+  }
+
+  .compatibility-modes dd + dt {
+    margin-top: 0;
+  }
+}
