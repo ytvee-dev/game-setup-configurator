@@ -25,7 +25,7 @@ npm run dev
 в `.env.local` и задайте `VITE_API_PROXY_TARGET`. Храните там только адрес без
 учётных данных. После изменения перезапустите Vite.
 
-Бэкенд запускается отдельно. См. [локальный запуск бэкенда](https://github.com/ytvee-dev/gaming-setup-configurator-backend#локальный-запуск).
+Бэкенд запускается отдельно. См. [локальный запуск бэкенда](../backend/README.md#локальный-запуск).
 Для проверки каталога нужна тестовая БД с опубликованным срезом.
 API чата проверяется отдельно прямым запросом `POST /api/pilot/chat`.
 Без настроенного LLM API возвращает резервный ответ. Такая проверка подтверждает
@@ -35,10 +35,10 @@ API чата проверяется отдельно прямым запросо
 
 ## Разработка
 
-1. Выбрать задачу из [Milestones](https://github.com/ytvee-dev/gaming-setup-configurator-frontend/milestones).
+1. Выбрать задачу из [Issues монорепозитория](https://github.com/ytvee-dev/game-setup-configurator/issues).
 2. Прочитать [AGENTS.md](AGENTS.md), [границы модулей](.agents/project/architecture.md) и источники своей задачи.
-3. Сверить [профиль проверки](.agents/project/verification-profile.md) и [процедуру сдачи](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/main/11-development-workflow/tracker.md).
+3. Сверить [профиль проверки](.agents/project/verification-profile.md) и [процесс Spec Kit](../specs/README.md).
 
 ---
 
-[Продуктовая карта](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/main/10-roadmap/tracker.md) · [ТЗ](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/main/03-requirements/technical-specification.md)
+[Wiki проекта](https://github.com/ytvee-dev/game-setup-configurator/wiki/Home) · [Продуктовая спецификация](https://github.com/ytvee-dev/game-setup-configurator/wiki/03-requirements-technical-specification) · [Конституция Spec Kit](../.specify/memory/constitution.md)
