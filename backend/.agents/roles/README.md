@@ -17,4 +17,4 @@ Backend отвечает за API и данные, Data за импорт и п�
 
 ---
 
-[Все роли](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/main/11-development-workflow/roles.md) · [Пути](../project/ownership.md)
+[Процесс Spec Kit](../../../specs/README.md) · [Пути](../project/ownership.md)

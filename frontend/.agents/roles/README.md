@@ -10,4 +10,4 @@ Frontend отвечает за UI, клиентскую архитектуру �
 
 ---
 
-[Все роли](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/main/11-development-workflow/roles.md) · [Пути](../project/ownership.md)
+[Процесс Spec Kit](../../../specs/README.md) · [Пути](../project/ownership.md)

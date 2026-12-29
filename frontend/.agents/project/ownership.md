@@ -12,4 +12,4 @@
 
 ---
 
-[Политика](../AGENTS.md) · [Процесс](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/main/11-development-workflow/README.md)
+[Политика](../AGENTS.md) · [Процесс](../../../specs/README.md)
