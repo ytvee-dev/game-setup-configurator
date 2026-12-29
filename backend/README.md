@@ -2,7 +2,7 @@
 
 **Статус** Утверждено · **Обновлено** 2026-12-18
 
-Сервис приложения «Сборка». Сервер отвечает за расчёты, каталог, агента и сметы. Две команды импорта запускаются отдельно.
+Сервис приложения «Сборка». Сервер рассчитывает ручную сборку, обслуживает каталог и отдельный API чата. Публичный маршрут получения сметы отсутствует. Две команды импорта запускаются отдельно.
 
 ## Локальный запуск
 
@@ -23,10 +23,10 @@ PocketBase применяет миграции до начала приёма з
 
 ## Разработка
 
-1. Выбрать задачу из [Milestones](https://github.com/ytvee-dev/game-setup-configurator/milestones).
+1. Выбрать задачу из [Issues монорепозитория](https://github.com/ytvee-dev/game-setup-configurator/issues).
 2. Прочитать [AGENTS.md](AGENTS.md), [границы модулей](.agents/project/architecture.md) и источники своей задачи.
-3. Сверить [профиль проверки](.agents/project/verification-profile.md) и [процедуру сдачи](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/main/11-development-workflow/tracker.md).
+3. Сверить [профиль проверки](.agents/project/verification-profile.md) и [процесс Spec Kit](../specs/README.md).
 
 ---
 
-[Продуктовая карта](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/main/10-roadmap/tracker.md) · [ТЗ](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/main/03-requirements/technical-specification.md)
+[Wiki проекта](https://github.com/ytvee-dev/game-setup-configurator/wiki/Home) · [Продуктовая спецификация](https://github.com/ytvee-dev/game-setup-configurator/wiki/03-requirements-technical-specification) · [Конституция Spec Kit](../.specify/memory/constitution.md)
