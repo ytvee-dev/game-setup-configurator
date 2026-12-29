@@ -1,0 +1,169 @@
+package configurator
+
+import (
+	stdcontext "context"
+	"encoding/json"
+	"errors"
+	"log"
+	"strings"
+
+	"github.com/pocketbase/pocketbase/core"
+	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/build/service"
+	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/catalog/index"
+	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/catalog/query"
+)
+
+var catalogTools = json.RawMessage(`[
+  {"type":"function","function":{"name":"search_catalog","description":"Найти товары в опубликованном каталоге. query — часть названия, SKU или артикул; пустая строка даёт товары категории по возрастанию цены.","parameters":{"type":"object","properties":{"category":{"type":"string","enum":["gpu","memory","cpu","motherboard","cooling","storage","case","psu","sound","accessories","peripherals"]},"query":{"type":"string"}},"required":["category","query"]}}},
+  {"type":"function","function":{"name":"preview_build","description":"Проверить и показать полный вариант или замену из найденных SKU. Возвращает цену и предупреждения; сборка применяется только пользователем.","parameters":{"type":"object","properties":{"mode":{"type":"string","enum":["build","replace"]},"parts":{"type":"object","additionalProperties":{"type":"string"}},"goal":{"type":"string"},"budgetKzt":{"type":"integer"}},"required":["mode","parts"]}}}
+]`)
+
+type chatCatalog struct {
+	app        core.App
+	snapshot   index.Snapshot
+	city       string
+	base       service.Build
+	candidates choices
+	variants   []variant
+}
+
+func (catalog *chatCatalog) call(call toolCall) any {
+	if len(call.Function.Arguments) > 4096 {
+		return map[string]string{"error": "Слишком длинные аргументы запроса."}
+	}
+	switch call.Function.Name {
+	case "search_catalog":
+		return catalog.search(call.Function.Arguments)
+	case "preview_build":
+		return catalog.preview(call.Function.Arguments)
+	default:
+		return map[string]string{"error": "Инструмент недоступен."}
+	}
+}
+
+func (catalog *chatCatalog) search(arguments string) any {
+	var input struct{ Category, Query string }
+	if json.Unmarshal([]byte(arguments), &input) != nil || !query.ValidCategory(input.Category) || len([]rune(input.Query)) > 120 {
+		return map[string]string{"error": "Укажите категорию и короткую строку поиска."}
+	}
+	page, err := query.Search(catalog.app, catalog.snapshot, query.Criteria{
+		Category: input.Category, CityID: catalog.city, Text: input.Query, Limit: 12, Sort: query.PriceAsc,
+	}, "")
+	if err != nil {
+		return map[string]string{"error": "Каталог категории сейчас недоступен."}
+	}
+	cards := make([]map[string]any, 0, len(page.Items))
+	for _, product := range page.Items {
+		card := describe(product, true)
+		card["availability"] = product.Availability
+		if product.ManufacturerCode != nil {
+			card["manufacturerCode"] = cut(*product.ManufacturerCode, 100)
+		}
+		cards = append(cards, card)
+		if product.Selectable && product.PriceKzt != nil && *product.PriceKzt > 0 && product.Availability != "unavailable" {
+			catalog.candidates.products[product.SKU] = product
+			catalog.candidates.allowed[product.SKU] = product.Category
+		}
+	}
+	return map[string]any{"items": cards, "more": page.NextCursor != nil}
+}
+
+func (catalog *chatCatalog) preview(arguments string) any {
+	var input struct {
+		Mode      string
+		Parts     map[string]string
+		Goal      *string
+		BudgetKzt *int64
+	}
+	if json.Unmarshal([]byte(arguments), &input) != nil || len(input.Parts) == 0 || len(input.Parts) > 8 ||
+		(input.Mode != "build" && input.Mode != "replace") || !catalog.candidates.valid(input.Parts) ||
+		(input.BudgetKzt != nil && (*input.BudgetKzt < 1 || *input.BudgetKzt > 1<<53-1)) {
+		return map[string]string{"error": "Укажите найденные SKU по категориям для проверки."}
+	}
+	proposal := suggestion{Mode: input.Mode, Main: input.Parts, Goal: input.Goal, BudgetKzt: input.BudgetKzt}
+	message, variants := catalog.candidates.recommend(withSuggestedNeeds(catalog.base, proposal), proposal)
+	if len(variants) == 0 {
+		return map[string]any{"message": message, "previewAvailable": false}
+	}
+	catalog.variants = variants
+	parts := make([]map[string]string, 0, len(variants[0].Build.Lines))
+	for _, line := range variants[0].Build.Lines {
+		parts = append(parts, map[string]string{"sku": line.SKU, "category": line.Product.Category, "title": line.Product.Title})
+	}
+	return map[string]any{
+		"message": message, "previewAvailable": true, "parts": parts, "totalKzt": variants[0].Build.KnownTotalKzt,
+		"overBudgetKzt": variants[0].Build.OverBudgetKzt, "warnings": variants[0].Caveats,
+	}
+}
+
+func (p provider) catalogAnswer(ctx stdcontext.Context, input chatInput, catalog *chatCatalog) string {
+	const fallback = "Сейчас консультант не смог обработать запрос. Выбранные компоненты сохранены. Можно повторить запрос или продолжить подбор в конфигураторе."
+	if !p.ready() {
+		return fallback
+	}
+	messages, err := chatMessages(input, catalog.base, catalog.candidates.cards)
+	if err != nil {
+		return fallback
+	}
+	answer, err := p.runCatalogChat(ctx, messages, catalog)
+	if err != nil {
+		log.Printf("chat catalog reply: %v", err)
+	}
+	if strings.TrimSpace(answer) != "" {
+		return cut(strings.TrimSpace(answer), 4500)
+	}
+	if len(catalog.variants) > 0 {
+		return "Вариант из каталога готов. Проверьте состав и предупреждения перед применением."
+	}
+	return fallback
+}
+
+func (p provider) runCatalogChat(ctx stdcontext.Context, messages []chatMessage, catalog *chatCatalog) (string, error) {
+	const maxToolCalls = 12
+	const finalInstruction = "Дай итоговый ответ обычным текстом прямо сейчас. Используй уже полученные данные. Если проверенный полный состав не готов, перечисли то, что удалось подобрать или проверить, и конкретное уточнение. Не обещай последующих действий."
+	usedTools := 0
+	for round := 0; round < 3 && usedTools < maxToolCalls; round++ {
+		answer, err := p.complete(ctx, messages, catalogTools)
+		var status upstreamStatus
+		if round == 0 && errors.As(err, &status) && (status == 400 || status == 422 || status == 501) {
+			// Some OpenAI-compatible endpoints accept text but reject function declarations.
+			return p.catalogText(ctx, append(messages, chatMessage{Role: "user", Content: finalInstruction}))
+		}
+		if err != nil {
+			return "", err
+		}
+		if len(answer.ToolCalls) == 0 {
+			if strings.TrimSpace(answer.Content) != "" {
+				return answer.Content, nil
+			}
+			break
+		}
+		if len(answer.ToolCalls) > maxToolCalls-usedTools {
+			break
+		}
+		messages = append(messages, answer)
+		for _, call := range answer.ToolCalls {
+			if call.ID == "" || call.Type != "function" {
+				return "", errors.New("invalid catalog tool call")
+			}
+			result, err := json.Marshal(catalog.call(call))
+			if err != nil {
+				return "", err
+			}
+			messages = append(messages, chatMessage{Role: "tool", ToolCallID: call.ID, Content: string(result)})
+			usedTools++
+		}
+	}
+	return p.catalogText(ctx, append(messages, chatMessage{Role: "user", Content: finalInstruction}))
+}
+
+func (p provider) catalogText(ctx stdcontext.Context, messages []chatMessage) (string, error) {
+	answer, err := p.complete(ctx, messages, nil)
+	if err != nil {
+		return "", err
+	}
+	if len(answer.ToolCalls) != 0 || strings.TrimSpace(answer.Content) == "" {
+		return "", errors.New("provider did not return final catalog text")
+	}
+	return answer.Content, nil
+}

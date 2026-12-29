@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head><meta property="og:image" content="https://static.shop.kz/upload/main.jpg"></head>
+<body>
+  <h1>Полное название</h1>
+  <div class="bx-catalog-element" data-product='{"item_id":"{{.SKU}}","product_id":{{.ID}},"item_brand":"Тест","item_variant":"White","price":{{.Price}}}'>
+    <section class="dotted-section">
+      <h3>Корпус</h3>
+      <div class="dotted-item" data-unit="мм"><div class="dotted-item__title"><span class="glossary-term">Длина</span></div><div class="dotted-item__value">0</div></div>
+      <div class="dotted-item"><div class="dotted-item__title"><span class="glossary-term">Неизвестное поле</span></div><div class="dotted-item__value">—</div></div>
+      <div class="dotted-item"><div class="dotted-item__title">Примечание</div><div class="dotted-item__value">Есть примечание<br>Вторая строка<ul><li>Один</li><li>Два</li></ul><a href="https://maker.example/product">Источник</a></div></div>
+    </section>
+    <section data-spec-group="Упаковка">
+      <div class="dotted-item"><div class="dotted-item__title"><span class="glossary-term">Длина</span></div><div class="dotted-item__value"></div></div>
+      <div class="dotted-item"><div class="dotted-item__title">UID товара</div><div class="dotted-item__value">00004</div></div>
+      <div class="dotted-item"><div class="dotted-item__title">Код производителя</div><div class="dotted-item__value">AB-001</div></div>
+      <div class="dotted-item"><div class="dotted-item__title">Ревизия</div><div class="dotted-item__value">R2</div></div>
+      <div class="dotted-item"><div class="dotted-item__title"><span class="glossary-term">Высота</span>, мм</div><div class="dotted-item__value">100</div></div>
+      <div class="dotted-item"><div class="dotted-item__title">Подсветка</div><div class="dotted-item__value">нет</div></div>
+      <div class="dotted-item"><div class="dotted-item__title">Сведения</div><div class="dotted-item__value">Режимы<div class="dotted-item"><div class="dotted-item__title">Режим</div><div class="dotted-item__value">Два</div></div></div></div>
+      <div class="dotted-item" data-unit="мм"><div class="dotted-item__title"><span class="glossary-term">Глубина</span>, см</div><div class="dotted-item__value">10</div></div>
+    </section>
+  </div>
+  <div class="product-gallery" data-gallery>
+    <a href="https://static.shop.kz/upload/side.jpg" data-width="1024" data-height="768"><img src="https://static.shop.kz/upload/side-small.jpg" alt="Сбоку"></a>
+    <a href="https://static.shop.kz/upload/main.jpg"><img src="https://static.shop.kz/upload/main-small.jpg" alt="Спереди"></a>
+    <img src="https://static.shop.kz/upload/back.jpg" alt="Сзади">
+    <a href="https://static.shop.kz.other.example/upload/foreign.jpg">Чужой хост</a>
+    <a href="http://shop.kz/upload/insecure.jpg">HTTP</a>
+    <a href="https://user@shop.kz/upload/foreign.jpg">Userinfo</a>
+  </div>
+  <script type="application/json">{"PRODUCT":{"ID":{{.ID}},"IBLOCK_ID":7,"SECTION_ID":"9"}}</script>
+</body>
+</html>
