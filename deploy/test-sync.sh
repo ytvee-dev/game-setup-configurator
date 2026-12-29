@@ -13,6 +13,8 @@ git -C origin -c user.name=Fixture -c user.email=fixture@example.invalid commit 
 latest=$(git -C origin rev-parse HEAD)
 git -C repo init -q
 git -C repo remote add origin "$work/origin"
+export REAL_MV
+REAL_MV=$(command -v mv)
 
 # Install a copy so sync resolves the build fixture beside itself.
 cp "$sync" repo/deploy/
@@ -26,9 +28,11 @@ cat > bin/docker <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ $1 == inspect ]]; then
+    service=${4%%:*}
+    [[ $(cat "$FIXTURE/$service:container") == "$4" ]]
     case "$3" in
-        *Config.Image*) cat "$FIXTURE/$4:image" ;;
-        *Health.Status*) cat "$FIXTURE/$4:health" ;;
+        *Config.Image*) cat "$FIXTURE/$service:image" ;;
+        *Health.Status*) cat "$FIXTURE/$service:health" ;;
     esac
     exit
 fi
@@ -36,10 +40,13 @@ shift 5 # compose and its two options
 action=$1
 service=${!#}
 case "$action" in
-    ps) printf '%s\n' "$service" ;;
+    ps) cat "$FIXTURE/$service:container" ;;
     up)
         var="${service^^}_IMAGE"
         image=${!var}
+        if [[ $(cat "$FIXTURE/$service:image") != "$image" ]]; then
+            printf '%s:%s\n' "$service" "$(cat /proc/sys/kernel/random/uuid)" > "$FIXTURE/$service:container"
+        fi
         printf '%s\n' "$image" > "$FIXTURE/$service:image"
         printf unhealthy > "$FIXTURE/$service:health"
         if [[ "$image" == "${FAIL_IMAGE:-}" ]]; then
@@ -68,11 +75,21 @@ case "$action" in
     *) exit 2 ;;
 esac
 EOF
-chmod +x bin/docker
+cat > bin/mv <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+"$REAL_MV" "$@"
+if [[ ${INTERRUPT_BEFORE_START:-} == yes && ${!#} == .backend-update &&
+    $(head -n1 .backend-update) == migration ]]; then
+    kill -KILL "$PPID"
+fi
+EOF
+chmod +x bin/docker bin/mv
 export PATH="$work/bin:$PATH" FIXTURE="$work/data"
 for component in frontend backend; do
     printf '%s:%s' "$component" "$accepted" > "data/$component:image"
     printf healthy > "data/$component:health"
+    printf '%s:initial\n' "$component" > "data/$component:container"
 done
 
 run_sync() {
@@ -119,6 +136,14 @@ expect_failure backend
 assert_release backend "$accepted"
 [[ ! -e runtime/.backend-update ]]
 [[ -z $(find runtime/backups -name '*.partial' -print) ]]
+old_container=$(cat data/backend:container)
+INTERRUPT_BEFORE_START=yes expect_failure backend
+[[ $(head -n1 runtime/.backend-update) == migration ]]
+[[ $(cat data/backend:container) == "$old_container" ]]
+[[ $(cat data/backend:health) == stopped ]]
+expect_failure backend
+assert_release backend "$accepted"
+[[ ! -e runtime/.backend-update ]]
 INTERRUPT_HEALTHY_IMAGE="backend:$latest" expect_failure backend
 [[ -f runtime/.backend-update ]]
 run_sync backend
@@ -130,6 +155,8 @@ printf '%s\n' "$accepted" > runtime/deploy-target
 FAIL_IMAGE="backend:$accepted" expect_failure backend
 [[ $(head -n1 runtime/.backend-update) == migration ]]
 [[ $(cat data/backend:health) == stopped ]]
+[[ $(cat data/backend:image) == "backend:$accepted" ]]
 expect_failure backend
 [[ -e runtime/.backend-update ]]
+[[ $(cat data/backend:image) == "backend:$accepted" ]]
 printf 'Passed pinned target, main opt-in, frontend recovery and backend backup/migration recovery cases.\n'

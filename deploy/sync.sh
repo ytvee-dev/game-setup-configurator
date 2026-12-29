@@ -64,6 +64,12 @@ if [[ -f "$pending" ]]; then
                 printf 'Completed interrupted backend update with healthy candidate.\n'
                 exit 0
             fi
+            # Compose removes the previous container before it starts a replacement.
+            if [[ -n "${state[5]:-}" && "$container" == "${state[5]}" && "$previous" == "${state[1]}" ]]; then
+                recover_previous "$previous"
+                printf 'Recovered backend before candidate startup. Retry to deploy.\n' >&2
+                exit 1
+            fi
             printf 'Backend migration may have started. See %s for the image and backup.\n' "$pending" >&2
             ;;
         *) printf 'Unrecognized deployment state in %s.\n' "$pending" >&2 ;;
@@ -127,7 +133,7 @@ if "${compose[@]}" stop backend &&
         --interactive=false --pull never --entrypoint tar backend -C /app/pb_data -czf - . > "$partial" &&
     tar -tzf "$partial" >/dev/null &&
     mv -- "$partial" "$archive"; then
-    write_state "$pending" migration "$previous" "$image" "$archive" "$revision"
+    write_state "$pending" migration "$previous" "$image" "$archive" "$revision" "$container"
 else
     rm -f -- "$partial"
     recover_previous "$previous"
