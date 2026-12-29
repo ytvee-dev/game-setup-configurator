@@ -1,0 +1,17 @@
+:8080 {
+	@publicApi path /api/health /api/pilot/*
+	handle @publicApi {
+		reverse_proxy backend:8090
+	}
+
+	@privateRoutes path /api /api/* /_ /_/*
+	handle @privateRoutes {
+		respond 404
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

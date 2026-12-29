@@ -1,0 +1,21 @@
+name: Frontend release build
+
+on:
+  pull_request:
+    paths: ['frontend/**', 'deploy/frontend/**', 'deploy/build.sh', '.github/workflows/frontend-build.yml']
+  push:
+    branches: [main]
+    paths: ['frontend/**', 'deploy/frontend/**', 'deploy/build.sh', '.github/workflows/frontend-build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: bash deploy/build.sh frontend "$GITHUB_SHA"

@@ -1,0 +1,21 @@
+name: Backend release build
+
+on:
+  pull_request:
+    paths: ['backend/**', 'deploy/backend/**', 'deploy/build.sh', '.github/workflows/backend-build.yml']
+  push:
+    branches: [main]
+    paths: ['backend/**', 'deploy/backend/**', 'deploy/build.sh', '.github/workflows/backend-build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: bash deploy/build.sh backend "$GITHUB_SHA"
