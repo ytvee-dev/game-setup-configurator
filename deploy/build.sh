@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+component=${1:?pass frontend or backend}
+case "$component" in
+    frontend|backend) ;;
+    *) exit 2 ;;
+esac
+revision=$(git rev-parse --verify "${2:?pass a commit}^{commit}")
+source_tree=$(git rev-parse "$revision:$component")
+build_tree=$(git rev-parse "$revision:deploy/$component")
+image="gsc-$component:$source_tree-$build_tree"
+
+if [[ ${3:-} == --image-name ]]; then
+    printf '%s\n' "$image"
+    exit
+fi
+
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+    context=$(mktemp -d)
+    trap 'rm -rf -- "$context"' EXIT
+    git archive "$revision" "$component" "deploy/$component" | tar -xf - -C "$context"
+    docker build --platform linux/amd64 --tag "$image" \
+        --file "$context/deploy/$component/Dockerfile" "$context"
+fi

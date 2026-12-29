@@ -1,0 +1,28 @@
+services:
+  backend:
+    image: ${BACKEND_IMAGE:-gsc-backend:unset}
+    restart: unless-stopped
+    env_file:
+      - path: ${BACKEND_ENV_FILE:-./backend.env}
+        required: false
+    volumes:
+      - pocketbase:/app/pb_data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/api/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+  frontend:
+    image: ${FRONTEND_IMAGE:-gsc-frontend:unset}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GSC_PORT:?set GSC_PORT}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/configurator"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+volumes:
+  pocketbase:
+    external: true
+    name: ${GSC_DATA_VOLUME:?set GSC_DATA_VOLUME}
