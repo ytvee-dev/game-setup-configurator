@@ -140,6 +140,7 @@ function ConsultationRoutes({ session }: { session: ConsultationSession }) {
       ) : (
         <ChatRoute
           cityPicker={cityPicker}
+          history={consultation.history}
           draft={draft}
           onDraftChange={(text) => setChatDraft({ sessionId: consultation.sessionId, text })}
           temporary={storage === "temporary"}
