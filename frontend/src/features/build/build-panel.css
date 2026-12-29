@@ -1,0 +1,134 @@
+.build-panel {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+.build-card {
+  min-width: 0;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: var(--color-surface);
+}
+
+.build-card h2 {
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.build-card p {
+  color: var(--color-secondary);
+}
+
+.build-group:not(details) {
+  display: grid;
+  gap: 8px;
+}
+
+.build-group {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line);
+}
+
+.build-group h3,
+.build-group summary {
+  font-weight: 600;
+}
+
+.build-group summary {
+  min-height: 36px;
+  cursor: pointer;
+}
+
+.build-group[open] > summary {
+  margin-bottom: 8px;
+}
+
+.build-rows {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.build-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--color-muted);
+}
+
+.build-photo {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-secondary);
+  font-size: 11px;
+  object-fit: contain;
+}
+
+.build-row-info {
+  display: grid;
+  gap: 3px;
+}
+
+.build-row-info > span {
+  color: var(--color-secondary);
+  font-size: 14px;
+}
+
+.build-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 5px;
+}
+
+.build-controls label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.build-panel button {
+  width: fit-content;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-action);
+}
+
+.build-panel button:disabled {
+  color: var(--color-secondary);
+  opacity: 0.72;
+}
+
+.build-totals {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.build-total strong {
+  display: block;
+  color: var(--color-ink);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 901px) {
+  .build-panel {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}

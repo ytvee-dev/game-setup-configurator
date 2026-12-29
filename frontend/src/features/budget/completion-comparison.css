@@ -1,0 +1,54 @@
+.completion-comparison {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.completion-comparison :is(h2, h3, p, dl, dd, ul) {
+  margin: 0;
+}
+
+.completion-comparison :is(h2, h3) {
+  font-weight: 700;
+}
+
+.completion-comparison__list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.completion-comparison__candidate {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.completion-comparison dl {
+  display: grid;
+  gap: 2px 12px;
+}
+
+.completion-comparison dd {
+  font-weight: 600;
+}
+
+.completion-comparison dd + dt {
+  margin-top: 6px;
+}
+
+@media (min-width: 601px) {
+  .completion-comparison dl {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 6px 12px;
+  }
+
+  .completion-comparison dd + dt {
+    margin-top: 0;
+  }
+}

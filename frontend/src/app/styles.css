@@ -1,0 +1,479 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #ece5dd;
+  --color-surface: #ffffff;
+  --color-ink: #111b21;
+  --color-secondary: #54646b;
+  --color-action: #075e54;
+  --color-accent: #dcf8c6;
+  --color-send: #25d366;
+  --color-line: #d7dcd9;
+  --color-muted: #f4f6f5;
+}
+
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: Inter, "Segoe UI", sans-serif;
+}
+
+:where(a, button, textarea):focus-visible {
+  outline: 2px solid var(--color-action);
+  outline-offset: 3px;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+.boot-status {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  color: var(--color-secondary);
+}
+
+.app-shell {
+  min-height: 100dvh;
+}
+
+.app-shell--chat {
+  display: flex;
+  flex-direction: column;
+  height: var(--chat-height, 100dvh);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.session-notice {
+  flex: none;
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--color-muted);
+  color: var(--color-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.app-header {
+  flex: none;
+  padding-top: env(safe-area-inset-top);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.header-inner,
+.chat-content,
+.composer-dock {
+  width: min(100%, 840px);
+  margin-inline: auto;
+  padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
+}
+
+.header-inner,
+.brand,
+.header-nav,
+.header-action {
+  display: flex;
+  align-items: center;
+}
+
+.header-inner {
+  min-height: 59px;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.brand {
+  min-width: 0;
+  gap: 10px;
+}
+
+.brand-copy {
+  min-width: 0;
+}
+
+.brand-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-icon,
+.component-icon {
+  display: grid;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  color: var(--color-action);
+}
+
+.brand-icon {
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.brand-copy strong,
+.brand-copy span {
+  display: block;
+}
+
+.brand-copy strong {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 20px;
+}
+
+.brand-copy span,
+.composer-hint,
+.config-note {
+  color: var(--color-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.header-nav {
+  flex: none;
+  gap: 4px;
+}
+
+.header-action {
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 8px;
+  border-radius: 12px;
+  color: var(--color-action);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.header-action[aria-current="page"] {
+  background: var(--color-muted);
+  box-shadow: inset 0 -2px var(--color-action);
+}
+
+.header-action:hover:not(:disabled) {
+  background: var(--color-muted);
+}
+
+.header-action:disabled {
+  color: var(--color-secondary);
+}
+
+.chat-route {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+}
+
+.chat-content {
+  padding-block: 20px 12px;
+}
+
+.welcome-bubble {
+  width: fit-content;
+  max-width: min(480px, 86%);
+  padding: 8px 12px;
+  border-radius: 16px 16px 16px 4px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px #111b2110;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.welcome-bubble h1 {
+  margin-bottom: 3px;
+  font-weight: 650;
+}
+
+.chat-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.chat-examples button,
+.manual-link,
+.consult-bar a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--color-action);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.chat-examples button {
+  padding: 8px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-surface);
+  text-align: left;
+}
+
+.chat-examples button:hover {
+  border-color: var(--color-action);
+  background: var(--color-muted);
+}
+
+.manual-link {
+  margin-top: 4px;
+}
+
+.manual-link:hover,
+.consult-bar a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.chat-examples svg,
+.manual-link svg {
+  flex: none;
+}
+
+.composer-dock {
+  flex: none;
+  padding-top: 6px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 5px 6px 5px 14px;
+  border: 1px solid var(--color-line);
+  border-radius: 24px;
+  background: var(--color-surface);
+}
+
+.composer:focus-within {
+  outline: 2px solid var(--color-action);
+}
+
+.composer textarea {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 110px;
+  field-sizing: content;
+  padding-block: 10px;
+  outline: 0;
+  resize: none;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.composer textarea::placeholder {
+  color: var(--color-secondary);
+}
+
+.composer button {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-send);
+  color: var(--color-ink);
+}
+
+.composer button:disabled {
+  opacity: 0.62;
+}
+
+.composer-hint {
+  margin-top: 6px;
+  text-align: center;
+}
+
+.configurator-route {
+  width: min(100%, 1080px);
+  margin-inline: auto;
+  padding: 32px max(24px, env(safe-area-inset-right)) 16px max(24px, env(safe-area-inset-left));
+}
+
+.config-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  color: var(--color-action);
+}
+
+.config-title h1 {
+  color: var(--color-ink);
+  font-size: clamp(24px, 4vw, 36px);
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+}
+
+.config-start,
+.consult-bar {
+  max-width: 680px;
+}
+
+.config-start {
+  display: grid;
+  gap: 12px;
+}
+
+.config-surface {
+  padding: 20px;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: var(--color-surface);
+}
+
+.config-surface h2 {
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 24px;
+}
+
+.config-note {
+  margin-top: 4px;
+}
+
+.component-list {
+  margin-top: 16px;
+}
+
+.component-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 62px;
+  padding-block: 7px;
+  border-top: 1px solid var(--color-line);
+}
+
+.component-row:last-child {
+  padding-bottom: 0;
+}
+
+.component-icon {
+  border-radius: 8px;
+  background: var(--color-muted);
+}
+
+.component-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.component-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding-inline: 8px;
+  border-radius: 12px;
+  background: var(--color-muted);
+  color: var(--color-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.config-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.config-total {
+  white-space: nowrap;
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.consult-bar {
+  padding-block: 8px;
+}
+
+@media (min-width: 601px) {
+  .header-action[href] svg {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .configurator-route {
+    min-height: calc(100dvh - 60px - env(safe-area-inset-top));
+    display: flex;
+    flex-direction: column;
+    padding: 20px max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  }
+
+  .config-title {
+    margin-bottom: 14px;
+  }
+
+  .config-surface {
+    padding: 14px;
+  }
+
+  .consult-bar {
+    position: sticky;
+    bottom: 0;
+    max-width: none;
+    margin-top: auto;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    background: var(--color-canvas);
+  }
+
+  .consult-bar a {
+    justify-content: center;
+    width: 100%;
+    border-radius: 12px;
+    background: var(--color-action);
+    color: var(--color-surface);
+  }
+}
+
+@media (max-width: 600px) {
+  .header-inner,
+  .chat-content,
+  .composer-dock {
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  }
+
+  .header-nav {
+    gap: 2px;
+  }
+
+  .header-action span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

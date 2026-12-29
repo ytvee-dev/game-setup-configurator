@@ -1,0 +1,104 @@
+.feedback-dialog {
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 20px;
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.feedback-dialog::backdrop {
+  background: rgb(17 27 33 / 55%);
+}
+
+.feedback-dialog h2 {
+  margin-bottom: 12px;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.feedback-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.feedback-fields > label,
+.feedback-context label {
+  display: grid;
+  gap: 4px;
+}
+
+.feedback-fields :is(select, textarea, input:not([type="radio"])) {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--color-secondary);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.feedback-context summary {
+  min-height: 44px;
+  padding-block: 10px;
+  color: var(--color-action);
+  cursor: pointer;
+}
+
+.feedback-context label {
+  margin-top: 8px;
+}
+
+.feedback-rating {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.feedback-rating label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.feedback-dialog :is(input, select, button, textarea, summary):focus-visible {
+  outline: 2px solid var(--color-action);
+  outline-offset: 2px;
+}
+
+.feedback-dialog [role="alert"]:not(:empty) {
+  margin-top: 8px;
+  color: #962527;
+}
+
+.feedback-submit,
+.feedback-close {
+  min-height: 44px;
+  margin-top: 12px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.feedback-submit {
+  background: var(--color-action);
+  color: var(--color-surface);
+}
+
+.feedback-submit[aria-disabled="true"] {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.feedback-close {
+  background: var(--color-muted);
+  color: var(--color-action);
+}
+
+.feedback-close {
+  display: block;
+}
