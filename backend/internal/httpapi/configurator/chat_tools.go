@@ -21,15 +21,16 @@ var catalogTools = json.RawMessage(`[
 ]`)
 
 type chatCatalog struct {
-	app           core.App
-	snapshot      index.Snapshot
-	city          string
-	base          service.Build
-	candidates    choices
-	variants      []variant
-	fullBuild     bool
-	intent        string
-	requestBudget *int64
+	app             core.App
+	snapshot        index.Snapshot
+	city            string
+	base            service.Build
+	candidates      choices
+	variants        []variant
+	fullBuild       bool
+	intent          string
+	requestBudget   *int64
+	replaceCategory string
 }
 
 func (catalog *chatCatalog) call(call toolCall) any {
@@ -93,6 +94,9 @@ func (catalog *chatCatalog) preview(arguments string) any {
 		return map[string]string{"error": "Уточните, какую сборку или замену просит пользователь."}
 	}
 	if proposal.Mode == "replace" {
+		if len(input.Parts) != 1 || input.Parts[catalog.replaceCategory] == "" {
+			return map[string]string{"error": "Укажите только запрошенную категорию замены."}
+		}
 		proposal.Goal = nil
 		proposal.BudgetKzt = catalog.requestBudget
 	} else {
@@ -119,12 +123,92 @@ func (catalog *chatCatalog) preview(arguments string) any {
 }
 
 var (
-	fullRequest  = regexp.MustCompile("(?i)(?:собери|собрать|подбери|подобрать) +(?:мне +)?(?:игровой +)?(?:пк|компьютер|сборку)(?:[ ,.!?]|$)")
-	continuation = regexp.MustCompile("(?i)^(?:полностью|целиком|весь пк|полную сборку)(?: +(?:приложи|покажи|собери))?[.!?]*$")
-	kztAmount    = regexp.MustCompile("(?i)(?:^|[^\\p{L}\\p{N}])([0-9][0-9   ]*) *(?:₸|тенге|тг|kzt)")
-	budgetChange = regexp.MustCompile("(?i)(?:^|[^\\p{L}])(?:бюджет(?:ом)?|budget) *(?:до|в|to|of)? *[:=]? *[0-9][0-9   ]* *(?:₸|тенге|тг|kzt)")
-	buildGoal    = regexp.MustCompile("(?i)для +(.+?)(?: +(?:до|за|на|с бюджетом) +[0-9]|[,!.?]|$)")
+	fullRequest   = regexp.MustCompile("(?i)^(?:пожалуйста[, ]+|помоги(?:те)? +)?(?:собери(?:те)?|собрать|подбери(?:те)?|подобрать|build|assemble) +(?:мне +|me +)?(?:игровой +|a gaming +|a +)?(?:пк|компьютер|сборку|pc)(?:[ ,.!?]|$)")
+	continuation  = regexp.MustCompile("(?i)^(?:полностью|целиком|весь пк|полную сборку)(?: +(?:приложи|покажи|собери))?[.!?]*$")
+	kztAmount     = regexp.MustCompile("(?i)(?:^|[^\\p{L}\\p{N}])([0-9][0-9   ]*) *(?:₸|тенге|тг|kzt)")
+	budgetChange  = regexp.MustCompile("(?i)^(?:повысь(?:те)?|увеличь(?:те)?|подними(?:те)?|снизь(?:те)?|измени(?:те)?|установи(?:те)?|increase|raise|lower|set) +(?:общий +|the +)?(?:бюджет|budget) *(?:до|в|to)? *[:=]? *[0-9][0-9   ]* *(?:₸|тенге|тг|kzt)$")
+	buildGoal     = regexp.MustCompile("(?i)для +(.+?)(?: +(?:до|за|на|с бюджетом) +[0-9]|[,!.?]|$)")
+	replaceAction = regexp.MustCompile("(?i)^(?:пожалуйста +)?(?:замени(?:те)?|поменяй(?:те)?|поставь(?:те)?|обнови(?:те)?|заменить|replace|swap|upgrade) +")
+	replaceEnding = regexp.MustCompile("(?i) +(?:замени(?:те)?|поменяй(?:те)?|поставь(?:те)?|обнови(?:те)?)$")
+	negation      = regexp.MustCompile("(?i)(?:^|[^\\p{L}])(?:не|никогда|not|never|don't)(?:[^\\p{L}]|$)")
+	confirmation  = regexp.MustCompile("(?i)^(?:да[, ]+)?(?:давай(?:те)?|выбираю|беру) +(?:его|её|ее|этот вариант|эту модель)[.!]*$")
 )
+
+// Accept an explicit command on a named component. The model may suggest a
+// SKU within that category but cannot infer permission to replace it.
+func replacementCategory(text string) string {
+	clause, _, _ := strings.Cut(strings.ReplaceAll(strings.ToLower(text), " и ", ","), ",")
+	clause = strings.Trim(clause, " .!?")
+	if negation.MatchString(clause) || !(replaceAction.MatchString(clause) || replaceEnding.MatchString(clause)) {
+		return ""
+	}
+	target := replaceAction.ReplaceAllString(clause, "")
+	target = replaceEnding.ReplaceAllString(target, "")
+	for category, names := range replacementTargets {
+		if names.MatchString(target) {
+			return category
+		}
+	}
+	return ""
+}
+
+var replacementTargets = map[string]*regexp.Regexp{
+	"gpu":         regexp.MustCompile(`^(?:видеокарт\p{L}*|gpu)(?: |$)`),
+	"cpu":         regexp.MustCompile(`^(?:процессор\p{L}*|cpu)(?: |$)`),
+	"motherboard": regexp.MustCompile(`^(?:материнск\p{L}+ плат\p{L}*|плат\p{L}*|motherboard)(?: |$)`),
+	"memory":      regexp.MustCompile(`^(?:озу|оперативн\p{L}+ памят\p{L}*|ram)(?: |$)`),
+	"storage":     regexp.MustCompile(`^(?:накопител\p{L}*|ssd)(?: |$)`),
+	"cooling":     regexp.MustCompile(`^(?:кулер\p{L}*|охлаждени\p{L}*|cooler)(?: |$)`),
+	"case":        regexp.MustCompile(`^(?:корпус\p{L}*|case)(?: |$)`),
+	"psu":         regexp.MustCompile(`^(?:блок\p{L}* питания|бп|psu)(?: |$)`),
+}
+
+func replacementBudget(text string) *int64 {
+	clauses := strings.Split(strings.ToLower(strings.ReplaceAll(text, " и ", ",")), ",")
+	if len(clauses) != 2 || negation.MatchString(clauses[1]) {
+		return nil
+	}
+	return chatBudget(budgetChange.FindString(strings.Trim(clauses[1], " .!?")))
+}
+
+func (catalog *chatCatalog) confirmedReplacement(input chatInput) string {
+	history := input.History
+	if len(history) < 2 || history[len(history)-2].Role != "user" || history[len(history)-1].Role != "assistant" {
+		return ""
+	}
+	category := replacementCategory(history[len(history)-2].Content)
+	offers := history[len(history)-1].ProposalSKUs
+	if category == "" || len(offers) != 1 {
+		return ""
+	}
+	selected := make(map[string]bool, len(catalog.base.Lines))
+	for _, line := range catalog.base.Lines {
+		selected[line.SKU] = true
+	}
+	sku := ""
+	for _, item := range offers[0] {
+		if !selected[item] {
+			if sku != "" {
+				return ""
+			}
+			sku = item
+		}
+	}
+	if sku == "" {
+		return ""
+	}
+	if catalog.candidates.allowed[sku] != category && catalog.app != nil {
+		arguments, _ := json.Marshal(map[string]string{"category": category, "query": sku})
+		catalog.search(string(arguments))
+	}
+	catalog.intent, catalog.replaceCategory = "replace", category
+	args, _ := json.Marshal(map[string]any{"mode": "replace", "parts": map[string]string{category: sku}})
+	catalog.preview(string(args))
+	if len(catalog.variants) == 1 {
+		return "Проверьте предложенную замену и подтвердите её кнопкой «Применить сборку»."
+	}
+	return ""
+}
 
 // A follow-up can reuse an explicit request, never a price in an assistant response.
 func (catalog *chatCatalog) identifyBuild(input chatInput) {
@@ -137,7 +221,7 @@ func (catalog *chatCatalog) identifyBuild(input chatInput) {
 			}
 		}
 	}
-	catalog.fullBuild = fullRequest.MatchString(text)
+	catalog.fullBuild = fullRequest.MatchString(strings.TrimSpace(text))
 	if !catalog.fullBuild {
 		return
 	}
@@ -166,25 +250,45 @@ func chatBudget(text string) *int64 {
 }
 
 func (p provider) catalogAnswer(ctx stdcontext.Context, input chatInput, catalog *chatCatalog) string {
+	const clarify = "Уточните, что вы хотите подобрать или проверить в сборке ПК."
+	if confirmation.MatchString(strings.TrimSpace(input.Message)) {
+		if answer := catalog.confirmedReplacement(input); answer != "" {
+			return answer
+		}
+		return clarify
+	}
 	if p.ready() {
 		catalog.intent = p.currentIntent(ctx, input.Message)
 		switch catalog.intent {
 		case "outside":
 			return "Я могу помочь с подбором комплектующих и проверкой сборки ПК."
 		case "replace":
-			catalog.requestBudget = chatBudget(budgetChange.FindString(input.Message))
+			catalog.replaceCategory = replacementCategory(input.Message)
+			if catalog.replaceCategory == "" {
+				return clarify
+			}
+			catalog.requestBudget = replacementBudget(input.Message)
 		case "build", "consult":
 		default:
-			return "Уточните, что вы хотите подобрать или проверить в сборке ПК."
+			return clarify
 		}
 	} else {
 		catalog.intent = "build"
 	}
 	if catalog.intent == "build" {
 		catalog.identifyBuild(input)
+		if p.ready() && !catalog.fullBuild {
+			return clarify
+		}
 	}
-	answer := p.providerAnswer(ctx, input, catalog)
-	if !catalog.fullBuild || len(catalog.variants) > 0 {
+	answer, failed := p.providerAnswer(ctx, input, catalog)
+	if catalog.intent == "replace" && !failed {
+		if len(catalog.variants) == 0 {
+			return "Не удалось подтвердить замену в каталоге. Уточните модель или требования к детали."
+		}
+		return "Предпросмотр замены готов. Проверьте состав и подтвердите замену кнопкой «Применить сборку»."
+	}
+	if failed || !catalog.fullBuild || len(catalog.variants) > 0 {
 		return answer
 	}
 	if catalog.base.Needs.Goal == nil || catalog.base.Needs.BudgetKzt == nil {
@@ -216,26 +320,25 @@ func (p provider) catalogAnswer(ctx stdcontext.Context, input chatInput, catalog
 	return text
 }
 
-func (p provider) providerAnswer(ctx stdcontext.Context, input chatInput, catalog *chatCatalog) string {
+func (p provider) providerAnswer(ctx stdcontext.Context, input chatInput, catalog *chatCatalog) (string, bool) {
 	const fallback = "Сейчас консультант не смог обработать запрос. Выбранные компоненты сохранены. Можно повторить запрос или продолжить подбор в конфигураторе."
 	if !p.ready() {
-		return fallback
+		return fallback, false
 	}
 	messages, err := chatMessages(input, catalog.base, catalog.candidates.cards)
 	if err != nil {
-		return fallback
+		return fallback, true
 	}
 	answer, err := p.runCatalogChat(ctx, messages, catalog)
-	if err != nil {
+	if err != nil || ctx.Err() != nil {
 		log.Printf("chat catalog reply: %v", err)
+		catalog.variants = []variant{}
+		return fallback, true
 	}
 	if strings.TrimSpace(answer) != "" {
-		return cut(strings.TrimSpace(answer), 4500)
+		return cut(strings.TrimSpace(answer), 4500), false
 	}
-	if len(catalog.variants) > 0 {
-		return "Вариант из каталога готов. Проверьте состав и предупреждения перед применением."
-	}
-	return fallback
+	return fallback, false
 }
 
 func (p provider) runCatalogChat(ctx stdcontext.Context, messages []chatMessage, catalog *chatCatalog) (string, error) {

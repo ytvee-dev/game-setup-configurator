@@ -30,6 +30,7 @@ unclear — намерение нельзя определить без домы
 type chatMessage struct {
 	Role             string     `json:"role"`
 	Content          string     `json:"content"`
+	ProposalSKUs     [][]string `json:"proposalSkus,omitempty"`
 	ToolCalls        []toolCall `json:"tool_calls,omitempty"`
 	ToolCallID       string     `json:"tool_call_id,omitempty"`
 	ReasoningContent string     `json:"reasoning_content,omitempty"`

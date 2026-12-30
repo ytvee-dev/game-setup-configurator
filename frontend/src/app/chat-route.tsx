@@ -115,6 +115,8 @@ export function ChatRoute({ session, consultation, draft, onDraftChange, tempora
     pending.current = controller;
     try {
       const history = entries.slice(-12).map(({ role, content, proposals }) => ({
+        proposalSkus: role === "assistant" ? proposals.map(({ build }) =>
+          build.lines.map(({ sku }) => sku)) : undefined,
         role, content: (content + proposals.map(({ build }) =>
           " Предложение " + build.lines.map((l) => l.sku).join(", ") + " за " + build.knownTotalKzt + " ₸"
         ).join("")).slice(0, 900),
