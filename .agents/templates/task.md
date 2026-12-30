@@ -20,7 +20,7 @@ Remaining shared attempts and escalation boundary:
 Report path:
 ```
 
-Под slice понимать одну Txxx, под plan — ссылку на постоянный plan.md с SHA Wiki. Рабочий план хранить в игнорируемом `.agents/project/runs/<key>/plan.md` и удалить после сдачи. В Issue записать стабильный ID, заявку пишущего агента, способ публикации, риск, требуемое ревью и следующий шаг.
+Под slice понимать одну Txxx, под plan — ссылку на постоянный plan.md с SHA Wiki. Временный рабочий план хранить вне отслеживаемых файлов и удалить после сдачи. В Issue записать стабильный ID, заявку пишущего агента, способ публикации, риск, требуемое ревью и следующий шаг.
 
 ## Заполнение для GSC
 
@@ -28,4 +28,4 @@ Report path:
 
 ---
 
-[Фрагмент WebDev Agent Kit 1.10.0 с адаптацией для GSC](https://github.com/ytvee-dev/webdev-agent-kit/blob/v1.10.0/templates/subagent-task.md) · [Лицензия](../../licenses/webdev-agent-kit.txt)
+[Фрагмент WebDev Agent Kit 1.10.0 с адаптацией для GSC](https://github.com/ytvee-dev/webdev-agent-kit/blob/v1.10.0/templates/subagent-task.md) · [Лицензия](../../frontend/licenses/webdev-agent-kit.txt)
