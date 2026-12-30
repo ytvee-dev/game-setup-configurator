@@ -1,17 +1,6 @@
 package feedback
 
-import (
-	"crypto/sha256"
-	"database/sql"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
-	"time"
-
-	"github.com/pocketbase/dbx"
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/types"
-)
+import "github.com/pocketbase/pocketbase/core"
 
 const (
 	collectionName = "pilot_feedback"
@@ -51,66 +40,13 @@ func deleteCollection(app core.App) error {
 	return app.Delete(collection)
 }
 
-func save(app core.App, input submission) (string, *failure) {
-	// A fixed array makes the persisted fingerprint independent of Go field names.
-	body, _ := json.Marshal([6]string{input.Type, input.Rating, input.Comment, input.SKU, input.RuleID, input.AnswerID})
-	sum := sha256.Sum256(body)
-	fingerprint := hex.EncodeToString(sum[:])
-	var id string
-	var problem *failure
-
-	err := app.RunInTransaction(func(tx core.App) error {
-		previous, err := tx.FindFirstRecordByData(collectionName, "requestId", input.RequestID)
-		if err == nil {
-			if previous.GetString("fingerprint") == fingerprint {
-				id = previous.Id
-			} else {
-				problem = reject(409, "request_conflict", "Этот идентификатор уже использован для другого обращения.", "requestId")
-			}
-			return nil
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-
-		now := types.NowDateTime()
-		cutoff := now.Add(-time.Minute)
-		recent, err := tx.FindRecordsByFilter(collectionName, "created > {:cutoff}", "-created", maxPerMinute, 0,
-			dbx.Params{"cutoff": cutoff.String()})
-		if err != nil {
-			return err
-		}
-		if len(recent) == maxPerMinute {
-			left := recent[len(recent)-1].GetDateTime("created").Add(time.Minute).Sub(now)
-			problem = reject(429, "feedback_limit", "Слишком много обращений. Повторите отправку позже.", "")
-			problem.Retryable = true
-			problem.RetryAfterSeconds = max(1, int((left+time.Second-1)/time.Second))
-			return nil
-		}
-
-		collection, err := tx.FindCollectionByNameOrId(collectionName)
-		if err != nil {
-			return err
-		}
-		record := core.NewRecord(collection)
-		record.Set("requestId", input.RequestID)
-		record.Set("fingerprint", fingerprint)
-		record.Set("type", input.Type)
-		record.Set("rating", input.Rating)
-		record.Set("comment", input.Comment)
-		record.Set("sku", input.SKU)
-		record.Set("ruleId", input.RuleID)
-		record.Set("answerId", input.AnswerID)
-		if err := tx.Save(record); err != nil {
-			return err
-		}
-		id = record.Id
-		return nil
+func ProtectLegacy(app core.App) {
+	deny := func(e *core.RecordRequestEvent) error { return e.ForbiddenError("", nil) }
+	app.OnRecordsListRequest(collectionName).BindFunc(func(e *core.RecordsListRequestEvent) error {
+		return e.ForbiddenError("", nil)
 	})
-	if err != nil {
-		problem = reject(503, "feedback_unavailable", "Не удалось подтвердить отправку. Повторите попытку.", "")
-		problem.Retryable = true
-		return "", problem
-	}
-	return id, problem
+	app.OnRecordViewRequest(collectionName).BindFunc(deny)
+	app.OnRecordCreateRequest(collectionName).BindFunc(deny)
+	app.OnRecordUpdateRequest(collectionName).BindFunc(deny)
+	app.OnRecordDeleteRequest(collectionName).BindFunc(deny)
 }
