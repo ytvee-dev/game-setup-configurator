@@ -74,7 +74,7 @@
 
 ---
 
-[Процесс Spec Kit](../../../specs/README.md) · [Адаптировано из WebDev Agent Kit 1.10.0](https://github.com/ytvee-dev/webdev-agent-kit/blob/v1.10.0/templates/verification-profile.md) · [Apache-2.0](../../licenses/webdev-agent-kit.txt)
+[Процесс Spec Kit](../../../specs/README.md) · [Адаптировано из WebDev Agent Kit 1.10.0](https://github.com/ytvee-dev/webdev-agent-kit/blob/v1.10.0/templates/project/verification-profile.md) · [Apache-2.0](../../licenses/webdev-agent-kit.txt)
 
 ### Архив: обратная связь · GSC-010-FE-T001
 
