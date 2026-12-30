@@ -2,7 +2,7 @@
 <html lang="ru">
 <body>
   <div class="bx_catalog_item" data-product='{"item_id":"{{.SKU}}","product_id":{{.ID}},"item_name":"Устройство"}'>
-    <div class="bx_catalog_item_title"><a href="/offer/{{.SKU}}/">Краткое название</a></div>
+    <div class="bx_catalog_item_title"><a href="/offer/{{.SKU}}/{{if .Accessories}}?section=accessories{{end}}">Краткое название</a></div>
     <div>Краткий текст выдачи</div>
   </div>
   {{if .InvalidNext}}<a href="{{.InvalidNext}}">2</a>{{else if .Next}}<a href="?PAGEN_2=2" rel="next">2</a>{{end}}

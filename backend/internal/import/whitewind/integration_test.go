@@ -191,23 +191,33 @@ func TestCollectorResumesThroughImportService(t *testing.T) {
 		if err := observation.UnmarshalJSONField("payload", &item); err != nil {
 			t.Fatal(err)
 		}
+		var wantPrice string
 		switch {
 		case item.SKU == "0001" && item.Category == "gpu":
 			gpu = observation.GetString("offer")
 			assertCard(t, item)
+			wantPrice = "6591"
 		case item.SKU == "0001" && item.Category == "accessories":
 			accessories = observation.GetString("offer")
+			wantPrice = "0"
 		case item.SKU == "0002":
+			wantPrice = "null"
 			if item.PriceKzt != nil || item.Stocks[0].Quantity != nil {
 				t.Fatalf("unknown price or unquantified stock became a number: %#v", item)
 			}
-			var payload map[string]json.RawMessage
-			if err := observation.UnmarshalJSONField("payload", &payload); err != nil {
-				t.Fatal(err)
-			}
-			if string(payload["priceKzt"]) != "null" {
-				t.Fatalf("missing price must be an explicit JSON null: %s", payload["priceKzt"])
-			}
+		default:
+			t.Fatalf("unexpected observation: %s/%s", item.Category, item.SKU)
+		}
+		var payload map[string]json.RawMessage
+		if err := observation.UnmarshalJSONField("payload", &payload); err != nil {
+			t.Fatal(err)
+		}
+		price, present := payload["priceKzt"]
+		if !present {
+			t.Fatalf("%s/%s: priceKzt key is absent, want %s", item.Category, item.SKU, wantPrice)
+		}
+		if string(price) != wantPrice {
+			t.Fatalf("%s/%s: priceKzt = %s, want %s", item.Category, item.SKU, price, wantPrice)
 		}
 	}
 	if gpu == "" || gpu != accessories {
@@ -258,7 +268,7 @@ func fixtureRetailer(t *testing.T, resumed *atomic.Bool, invalidNext *atomic.Poi
 		}
 		data := struct {
 			SKU, ID, Price, InvalidNext string
-			Next, Previous              bool
+			Next, Previous, Accessories bool
 		}{SKU: "0001", ID: "41", Price: "6591"}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		templateName := "listing.html"
@@ -279,8 +289,12 @@ func fixtureRetailer(t *testing.T, resumed *atomic.Bool, invalidNext *atomic.Poi
 				}
 			}
 		case "/offers/aksessuary/":
+			data.Accessories = true
 		case "/offer/0001/":
 			templateName = "card.html"
+			if request.URL.Query().Get("section") == "accessories" {
+				data.Price = "0"
+			}
 		case "/offer/0002/":
 			templateName = "card.html"
 			data.SKU, data.ID, data.Price = "0002", "42", "null"
