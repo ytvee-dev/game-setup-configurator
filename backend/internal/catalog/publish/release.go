@@ -230,6 +230,7 @@ func buildPassport(row *passportRow, policy Policy, offer Offer, official map[st
 	row.Result = &result
 	if result.Admitted() && result.ManufacturerStatus != normalize.Mismatch {
 		projection := offer.Projection
+		projection.Specs = publicCoolingSpecs(result.Passport)
 		projection.Facets = map[string][]string{"brand": {offer.Model().Brand}}
 		if result.Passport.Color != nil {
 			projection.Facets["color"] = result.Passport.Color.Values
@@ -237,6 +238,47 @@ func buildPassport(row *passportRow, policy Policy, offer Offer, official map[st
 		row.Projection = &projection
 	}
 	return nil
+}
+
+// These cooling keys are already displayed from the public pilot projection.
+// Only unconditional values confirmed by the official source are projected.
+func publicCoolingSpecs(passport normalize.Passport) map[string]string {
+	if passport.Category != "cooling" {
+		return nil
+	}
+	var specs map[string]string
+	for _, field := range passport.Fields {
+		if field.Reason != normalize.OfficialValue || field.Key.Condition != "" {
+			continue
+		}
+		switch field.Key.Name {
+		case "Intel sockets", "AMD sockets", "Product Dimensions", "Heatsink Dimensions",
+			"Net Weight", "Heatpipe", "Bearing Type", "Fan Motor", "Fan Dimensions",
+			"Fan Speed", "Fan Airflow", "Fan Air Pressure", "Fan Noise", "Fan Connector",
+			"Fan Rated Voltage", "Fan Rated Current", "Fan Power Consumption":
+		default:
+			continue
+		}
+		var value string
+		if err := json.Unmarshal(field.Value.Data, &value); err != nil {
+			var number json.Number
+			if err := json.Unmarshal(field.Value.Data, &number); err != nil {
+				continue
+			}
+			value = number.String()
+		}
+		if value == "" {
+			continue
+		}
+		if field.Value.Unit != "" {
+			value += " " + field.Value.Unit
+		}
+		if specs == nil {
+			specs = make(map[string]string)
+		}
+		specs[field.Key.Name] = value
+	}
+	return specs
 }
 
 func fingerprint(build candidate) (string, error) {

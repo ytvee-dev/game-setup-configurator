@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -33,6 +34,115 @@ import (
 const serviceToken = "fixture-service-token"
 const catalogPath = "/api/pilot/catalog"
 const fixtureDate = "2026-01-01T00:00:00Z"
+
+func TestCoolingPublicationExposesVerifiedSpecs(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		specs map[string]string
+		price *int64
+	}{
+		{"air cooler", map[string]string{"Intel sockets": "LGA1851, LGA1700", "AMD sockets": "AM5, AM4", "Fan Airflow": "63,4 CFM", "Fan Rated Voltage": "7 В, 12 В", "Fan Connector": "4 pin, SATA", "Product Dimensions": "132×92×156 mm"}, nil},
+		{"liquid cooler", map[string]string{"Intel sockets": "LGA1150, LGA1151, LGA1155", "Fan Airflow": "74.5 CFM", "Fan Rated Voltage": "12 В", "Fan Connector": "4 pin, SATA", "Fan Speed": "1800 RPM"}, new(int64)},
+		{"case fan", map[string]string{"Fan Airflow": "58,2 CFM", "Fan Rated Voltage": "5 В, 12 В", "Fan Connector": "4 pin, 3-pin ARGB", "Fan Dimensions": "120×120×25 mm", "Fan Noise": "25 dB(A)"}, new(int64(3990))},
+		{"fan kit", map[string]string{"Fan Airflow": "72 CFM", "Fan Rated Voltage": "12 В", "Fan Connector": "4 pin, SATA", "Fan Speed": "2200 RPM"}, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := openServer(t, "")
+			at := fixtureTime(t)
+			legacy := seedLegacy(t, server.PocketBase, at.Add(-time.Hour))
+			policy := fixturePolicy()
+			policy.Sections = map[string]string{"cooling": "cooling"}
+			policy.Profiles[0].Category = "cooling"
+			policy.Profiles[0].Fields = nil
+			official := fixtureManufacturer(at, true, time.Time{})
+			official["status"] = "found"
+			document := official["documents"].([]any)[0].(map[string]any)
+			document["status"] = "found"
+			delete(document, "missing")
+			source := official["url"].(string)
+			private := map[string]string{"Internal Notes": "private", "P/N": "GPU-EXACT"}
+			keys := slices.Sorted(maps.Keys(test.specs))
+			keys = append(keys, slices.Sorted(maps.Keys(private))...)
+			slices.Reverse(keys)
+			var fields []any
+			for i, name := range keys {
+				value, allowed := test.specs[name]
+				if !allowed {
+					value = private[name]
+				}
+				policy.Profiles[0].Fields = append(policy.Profiles[0].Fields, normalize.FieldRule{
+					Key: normalize.FieldKey{Name: name}, Manufacturer: &normalize.Selector{Section: "Tech", Name: name}, Required: true,
+				})
+				entry := field(at, source, i+1, name, value, nil)
+				entry["document"] = 1
+				fields = append(fields, entry)
+			}
+			duplicate := field(at, source, len(fields)+1, "Fan Connector", test.specs["Fan Connector"], nil)
+			duplicate["document"] = 1
+			fields = append(fields, duplicate)
+			policy.Profiles[0].Fields = append(policy.Profiles[0].Fields, normalize.FieldRule{
+				Key:          normalize.FieldKey{Name: "Fan Connector", Condition: "pump"},
+				Manufacturer: &normalize.Selector{Section: "Pump", Name: "Fan Connector"},
+			})
+			pump := field(at, source, len(fields)+1, "Fan Connector", "pump-only", nil)
+			pump["section"], pump["document"] = "Pump", 1
+			fields = append(fields, pump)
+			official["fields"] = fields
+			if err := jobs.QueueDaily(server, policy, at); err != nil {
+				t.Fatal(err)
+			}
+			daily := server.claim(t, store.WhiteWind)
+			offer := fixtureOffer(at, "cooling", test.name, "sku-test", "1.0", policy.Cities[0].ID, "440")
+			offer["priceKzt"], offer["stocks"] = test.price, []any{}
+			offer["fields"] = []any{
+				field(at, offer["url"].(string), 1, "Fan Connector", "raw, unpublished", nil),
+				field(at, offer["url"].(string), 2, "Internal Note", "retailer-only", nil),
+			}
+			cursor := server.retailBatch(t, daily, 1, 1, offer)
+			if replay := server.retailBatch(t, daily, 1, 1, offer); replay != cursor {
+				t.Fatal("retailer replay changed cursor")
+			}
+			requireStatus(t, server.finish(t, daily, cursor, true, 1, []any{}), http.StatusOK)
+			prepare := func() string {
+				t.Helper()
+				version, err := jobs.Prepare(server, policy, at, manufacturers.VerifiedMissing)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return version
+			}
+			if prepare() != "" {
+				t.Fatal("prepared a release before manufacturer verification")
+			}
+			assignment := server.claim(t, store.Manufacturer)
+			server.finishManufacturer(t, assignment, official, nil)
+			version := prepare()
+			if version == "" || prepare() != version || server.list(t, "old").Version != legacy {
+				t.Fatal("preparation changed the public pointer or replay changed the release")
+			}
+			passport := readResult(t, server.PocketBase, version)
+			for name, value := range test.specs {
+				assertField(t, passport, name, string(marshal(t, value)), normalize.OfficialValue, fixtureDate)
+			}
+			if err := publish.Activate(server, version); err != nil {
+				t.Fatal(err)
+			}
+			response := server.request(t, http.MethodGet, catalogPath+"?category=cooling", nil, false)
+			requireStatus(t, response.Code, http.StatusOK)
+			var result readerResult
+			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if result.Version != version || len(result.Items) != 1 {
+				t.Fatalf("unexpected API response: %s", response.Body)
+			}
+			got := result.Items[0]
+			if !maps.Equal(got.Specs, test.specs) || !bytes.Equal(marshal(t, got.PriceKzt), marshal(t, test.price)) {
+				t.Fatalf("public specs = %v, price = %s; want %v, %s", got.Specs, marshal(t, got.PriceKzt), test.specs, marshal(t, test.price))
+			}
+		})
+	}
+}
 
 func TestCatalogPublicationRollbackAndReaderIsolation(t *testing.T) {
 	server := openServer(t, "")
