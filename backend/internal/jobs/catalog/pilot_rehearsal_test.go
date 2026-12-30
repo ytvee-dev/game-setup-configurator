@@ -98,7 +98,7 @@ func TestSyntheticPilotCatalogRefresh(t *testing.T) {
 		t.Fatalf("prepared before manufacturer check: %q", candidate)
 	}
 	manufacturer := server.claim(t, store.Manufacturer)
-	server.finishManufacturer(t, manufacturer, fixtureManufacturer(at, true, nil), nil)
+	server.finishManufacturer(t, manufacturer, fixtureManufacturer(at, true, time.Time{}), nil)
 	baseline := prepare(at)
 	if err := publish.Activate(server, baseline); err != nil {
 		t.Fatal(err)
