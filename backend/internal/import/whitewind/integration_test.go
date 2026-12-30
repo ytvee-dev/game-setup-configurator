@@ -191,16 +191,33 @@ func TestCollectorResumesThroughImportService(t *testing.T) {
 		if err := observation.UnmarshalJSONField("payload", &item); err != nil {
 			t.Fatal(err)
 		}
+		var wantPrice string
 		switch {
 		case item.SKU == "0001" && item.Category == "gpu":
 			gpu = observation.GetString("offer")
 			assertCard(t, item)
+			wantPrice = "6591"
 		case item.SKU == "0001" && item.Category == "accessories":
 			accessories = observation.GetString("offer")
+			wantPrice = "0"
 		case item.SKU == "0002":
+			wantPrice = "null"
 			if item.PriceKzt != nil || item.Stocks[0].Quantity != nil {
 				t.Fatalf("unknown price or unquantified stock became a number: %#v", item)
 			}
+		default:
+			t.Fatalf("unexpected observation: %s/%s", item.Category, item.SKU)
+		}
+		var payload map[string]json.RawMessage
+		if err := observation.UnmarshalJSONField("payload", &payload); err != nil {
+			t.Fatal(err)
+		}
+		price, present := payload["priceKzt"]
+		if !present {
+			t.Fatalf("%s/%s: priceKzt key is absent, want %s", item.Category, item.SKU, wantPrice)
+		}
+		if string(price) != wantPrice {
+			t.Fatalf("%s/%s: priceKzt = %s, want %s", item.Category, item.SKU, price, wantPrice)
 		}
 	}
 	if gpu == "" || gpu != accessories {
@@ -251,8 +268,8 @@ func fixtureRetailer(t *testing.T, resumed *atomic.Bool, invalidNext *atomic.Poi
 		}
 		data := struct {
 			SKU, ID, Price, InvalidNext string
-			Next, Previous              bool
-		}{SKU: "0001", ID: "41", Price: "0"}
+			Next, Previous, Accessories bool
+		}{SKU: "0001", ID: "41", Price: "6591"}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		templateName := "listing.html"
 		switch request.URL.Path {
@@ -272,8 +289,12 @@ func fixtureRetailer(t *testing.T, resumed *atomic.Bool, invalidNext *atomic.Poi
 				}
 			}
 		case "/offers/aksessuary/":
+			data.Accessories = true
 		case "/offer/0001/":
 			templateName = "card.html"
+			if request.URL.Query().Get("section") == "accessories" {
+				data.Price = "0"
+			}
 		case "/offer/0002/":
 			templateName = "card.html"
 			data.SKU, data.ID, data.Price = "0002", "42", "null"
@@ -307,13 +328,13 @@ func fixtureRetailer(t *testing.T, resumed *atomic.Bool, invalidNext *atomic.Poi
 
 func assertCard(t *testing.T, item record) {
 	t.Helper()
-	if item.Title != "Полное название" || item.UID != "00004" || item.Brand != "Тест" || item.Variant != "White" ||
-		item.Revision != "R2" || item.ManufacturerCode != "AB-001" || item.PriceKzt == nil || *item.PriceKzt != 0 ||
+	if item.Title != "Вентилятор Fixture, 12cm, White" || item.UID != "00004" || item.Brand != "Тест" || item.Variant != "White" ||
+		item.Revision != "R2" || item.ManufacturerCode != "AB-001" || item.PriceKzt == nil || *item.PriceKzt != 6591 ||
 		item.Listing.Title != "Краткое название" || !strings.Contains(item.Listing.Text, "Краткий текст выдачи") {
 		t.Fatalf("card and listing identity: %#v", item)
 	}
-	if len(item.Fields) != 12 {
-		t.Fatalf("expected all 12 field occurrences: %#v", item.Fields)
+	if len(item.Fields) != 17 {
+		t.Fatalf("expected all 17 field occurrences: %#v", item.Fields)
 	}
 	first, second, repeated := item.Fields[0], item.Fields[1], item.Fields[3]
 	if first.Section != "Корпус" || repeated.Section != "Упаковка" || first.Name != "Длина" || repeated.Name != first.Name ||
@@ -326,6 +347,18 @@ func assertCard(t *testing.T, item record) {
 	}
 	if depth := item.Fields[11]; depth.Name != "Глубина, см" || depth.Unit == nil || *depth.Unit != "мм" || depth.Value != "10" {
 		t.Fatalf("explicit unit did not take priority while preserving the raw label: %#v", depth)
+	}
+	for index, want := range [][2]string{
+		{"Воздушный поток", "61,25 CFM"},
+		{"Сокет", "LGA1851, AM5"},
+		{"Напряжение питания", "7 В, 12 В"},
+		{"Коннектор", "4 pin, SATA"},
+		{"Рассрочка", "123 ₸ x 12 мес"},
+	} {
+		field := item.Fields[index+12]
+		if field.Name != want[0] || field.Value != want[1] {
+			t.Errorf("field %d: got %q = %q, want %q = %q", field.Order, field.Name, field.Value, want[0], want[1])
+		}
 	}
 	for i, field := range item.Fields {
 		if field.Order != i+1 || field.ObservedAt != item.ObservedAt || field.Source != item.URL {
