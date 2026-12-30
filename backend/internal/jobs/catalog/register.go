@@ -55,6 +55,26 @@ func readConfig(path string) (config, error) {
 // command. The public catalog HTTP handler never starts either operation.
 func Register(server *pocketbase.PocketBase, path string, verify publish.MissingVerifier) {
 	server.RootCmd.AddCommand(&cobra.Command{
+		Use:   "catalog-estimate-stage EXPECTED_VERSION AUDIT_RUN",
+		Short: "Prepare a price-only estimate version for operator review",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			version, err := publish.StageEstimateRefresh(server, args[0], args[1], time.Now())
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), version)
+			return err
+		},
+	}, &cobra.Command{
+		Use:   "catalog-estimate-activate VERSION",
+		Short: "Activate a reviewed price-only estimate version",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return publish.ActivateEstimateRefresh(server, args[0], time.Now())
+		},
+	})
+	server.RootCmd.AddCommand(&cobra.Command{
 		Use:   "catalog-rollback EXPECTED_VERSION",
 		Short: "Restore the catalog snapshot preceding EXPECTED_VERSION",
 		Args:  cobra.ExactArgs(1),
