@@ -508,12 +508,18 @@ func TestManufacturerAssignmentRequiresExactModelCoverage(t *testing.T) {
 func TestImportMigrationsPreservePreviousCatalog(t *testing.T) {
 	server := openImportServer(t, t.TempDir())
 	previous := savePreviousSnapshot(t, server)
-	runner := core.NewMigrationsRunner(server.PocketBase, core.AppMigrations)
+	const migration = "1797595000_catalog_import.go"
+	var target core.MigrationsList
+	for _, registered := range core.AppMigrations.Items() {
+		if registered.File == migration {
+			target.Add(registered)
+		}
+	}
+	runner := core.NewMigrationsRunner(server.PocketBase, target)
 	reverted, err := runner.Down(1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const migration = "1797595000_catalog_import.go"
 	if !reflect.DeepEqual(reverted, []string{migration}) {
 		t.Fatalf("wrong migrations reverted: %v", reverted)
 	}

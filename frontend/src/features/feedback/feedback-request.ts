@@ -11,8 +11,8 @@ export type FeedbackBody = {
 
 type FeedbackResult =
   | { status: "accepted" }
-  | { status: "invalid"; message: string }
-  | { status: "retry" };
+  | { status: "invalid" | "conflict"; message: string }
+  | { status: "retry"; message?: string };
 
 export async function postFeedback(
   requestId: string,
@@ -23,7 +23,13 @@ export async function postFeedback(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ requestId, ...body }),
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(15000),
     });
+    if (response.status === 413) {
+      return { status: "invalid", message: "Обращение слишком большое. Сократите текст." };
+    }
     const data: unknown = await response.json();
 
     if (typeof data !== "object" || data === null || !("requestId" in data) ||
@@ -36,9 +42,17 @@ export async function postFeedback(
       return { status: "accepted" };
     }
 
-    if ((response.status === 400 || response.status === 422 || response.status === 409) &&
+    if ((response.status === 400 || response.status === 422) &&
       "message" in data && typeof data.message === "string" && data.message.trim()) {
       return { status: "invalid", message: data.message };
+    }
+    if (response.status === 409) {
+      return { status: "conflict", message: "Повторите отправку, чтобы получить новый номер обращения." };
+    }
+    if (response.status === 429 && "retryAfterSeconds" in data &&
+      typeof data.retryAfterSeconds === "number" && Number.isInteger(data.retryAfterSeconds) &&
+      data.retryAfterSeconds > 0) {
+      return { status: "retry", message: `Слишком много обращений. Повторите отправку через ${data.retryAfterSeconds} сек.` };
     }
   } catch {
     // The server may have accepted the request before the connection failed.
