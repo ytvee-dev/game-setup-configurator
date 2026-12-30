@@ -114,15 +114,8 @@ export function ChatRoute({ session, consultation, draft, onDraftChange, tempora
     const controller = new AbortController();
     pending.current = controller;
     try {
-      const history = entries.slice(-12).map(({ role, content, proposals }) => ({
-        proposalSkus: role === "assistant" && proposals.every(({ build }) =>
-          build.revision + 1 === consultation.revision && build.catalogVersion === consultation.catalogVersion &&
-          build.cityId === consultation.cityId) ? proposals.map(({ build }) =>
-          build.lines.map(({ sku }) => sku)) : undefined,
-        proposalRevision: role === "assistant" ? proposals[0]?.build.revision : undefined,
-        role, content: (content + proposals.map(({ build }) =>
-          " Предложение " + build.lines.map((l) => l.sku).join(", ") + " за " + build.knownTotalKzt + " ₸"
-        ).join("")).slice(0, 900),
+      const history = entries.slice(-12).map(({ role, content }) => ({
+        role, content: content.slice(0, 900),
       }));
       const result = await runChatTurn(session, { message, history, summary: null },
         { signal: controller.signal, onProgress: setProgress });

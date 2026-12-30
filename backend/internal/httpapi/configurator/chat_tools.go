@@ -128,13 +128,13 @@ var (
 	kztAmount        = regexp.MustCompile("(?i)(?:^|[^\\p{L}\\p{N}])([0-9][0-9   ]*) *(?:₸|тенге|тг|kzt)")
 	budgetChange     = regexp.MustCompile("(?i)^(?:(не|not|don't) +)?(?:повысь(?:те)?|повышай(?:те)?|увеличь(?:те)?|подними(?:те)?|снизь(?:те)?|измени(?:те)?|меняй(?:те)?|установи(?:те)?|increase|raise|lower|set|change) +(?:общий +|the +)?(?:бюджет|budget)(?: *(?:до|в|to)? *[:=]? *[0-9][0-9   ]* *(?:₸|тенге|тг|kzt))?$")
 	requestPrefix    = regexp.MustCompile("(?i)^(?:пожалуйста|мож(?:ешь|ете|но)|хочу|please|(?:could|can|would) you|i (?:want|would like) to)[, ]+")
-	requestSeparator = regexp.MustCompile("(?i)[,;]+| +(?:и|но|and|but) +")
-	withdrawal       = regexp.MustCompile("(?i)(?:^|[^\\p{L}])(?:хотя нет|передумал(?:а)?|отменяю|отмени(?:те)?|оставь(?:те)? как есть|never mind|cancel|keep it as is)(?:[^\\p{L}]|$)")
+	requestSeparator = regexp.MustCompile("(?i)[,;.!?—–\\n]+|[ \\t]+(?:-|и|но|and|but)[ \\t]+")
+	withdrawal       = regexp.MustCompile("(?i)(?:^|[^\\p{L}])(?:хотя нет|передумал(?:а)?|отменяю|отмени(?:те)?|оставь(?:те)? как есть|шучу|пошутил(?:а)?|(?:это была )?шутка|never mind|cancel|keep it as is|just kidding|i was joking)(?:[^\\p{L}]|$)")
 	buildGoal        = regexp.MustCompile("(?i)для +(.+?)(?: +(?:до|за|на|с бюджетом) +[0-9]|[,!.?]|$)")
 	replaceAction    = regexp.MustCompile("(?i)^(?:пожалуйста +)?(?:замени(?:те)?|поменяй(?:те)?|поставь(?:те)?|обнови(?:те)?|заменить|replace|swap|upgrade) +")
 	replaceEnding    = regexp.MustCompile("(?i) +(?:замени(?:те)?|поменяй(?:те)?|поставь(?:те)?|обнови(?:те)?)$")
 	negation         = regexp.MustCompile("(?i)(?:^|[^\\p{L}])(?:не|никогда|not|never|don't)(?:[^\\p{L}]|$)")
-	confirmation     = regexp.MustCompile("(?i)^(?:да[, ]+)?(?:давай(?:те)?|выбираю|беру) +(?:его|её|ее|этот вариант|эту модель)[.!]*$")
+	confirmation     = regexp.MustCompile("(?i)^(?:да|согласен|согласна|ок|yes|ok|(?:да[, ]+)?(?:давай(?:те)?|выбираю|беру) +(?:его|её|ее|этот вариант|эту модель))[.!?]*$")
 )
 
 func normalizeRequest(text string) string {
@@ -208,48 +208,6 @@ var replacementTargets = map[string]*regexp.Regexp{
 	"psu":         regexp.MustCompile(`^(?:блок\p{L}* питания|бп|psu)(?: |$)`),
 }
 
-func (catalog *chatCatalog) confirmedReplacement(input chatInput) string {
-	history := input.History
-	if len(history) < 2 || history[len(history)-2].Role != "user" || history[len(history)-1].Role != "assistant" {
-		return ""
-	}
-	category, budget := replacementRequest(history[len(history)-2].Content)
-	previous := history[len(history)-1]
-	offers := previous.ProposalSKUs
-	if category == "" || len(offers) != 1 || previous.ProposalRevision == nil ||
-		*previous.ProposalRevision != catalog.base.Revision-1 {
-		return ""
-	}
-	selected := make(map[string]bool, len(catalog.base.Lines))
-	for _, line := range catalog.base.Lines {
-		selected[line.SKU] = true
-	}
-	sku := ""
-	for _, item := range offers[0] {
-		if !selected[item] {
-			if sku != "" {
-				return ""
-			}
-			sku = item
-		}
-	}
-	if sku == "" {
-		return ""
-	}
-	if catalog.candidates.allowed[sku] != category && catalog.app != nil {
-		arguments, _ := json.Marshal(map[string]string{"category": category, "query": sku})
-		catalog.search(string(arguments))
-	}
-	catalog.intent, catalog.replaceCategory = "replace", category
-	catalog.requestBudget = budget
-	args, _ := json.Marshal(map[string]any{"mode": "replace", "parts": map[string]string{category: sku}})
-	catalog.preview(string(args))
-	if len(catalog.variants) == 1 {
-		return "Проверьте предложенную замену и подтвердите её кнопкой «Применить сборку»."
-	}
-	return ""
-}
-
 // A follow-up can reuse an explicit request, never a price in an assistant response.
 func (catalog *chatCatalog) identifyBuild(input chatInput) {
 	text := strings.TrimSpace(input.Message)
@@ -292,10 +250,7 @@ func chatBudget(text string) *int64 {
 func (p provider) catalogAnswer(ctx stdcontext.Context, input chatInput, catalog *chatCatalog) string {
 	const clarify = "Уточните, что вы хотите подобрать или проверить в сборке ПК."
 	if confirmation.MatchString(strings.TrimSpace(input.Message)) {
-		if answer := catalog.confirmedReplacement(input); answer != "" {
-			return answer
-		}
-		return clarify
+		return "Уточните, какую сборку или замену вы хотите. Чтобы применить актуальный вариант, нажмите «Применить сборку» в его карточке."
 	}
 	if p.ready() {
 		catalog.intent = p.currentIntent(ctx, input.Message)

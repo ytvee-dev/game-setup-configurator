@@ -2,8 +2,6 @@ import { isBuild, type ConfiguratorBuild } from "./configurator";
 import type { BuildSelection, Context, Needs, ResponseContext } from "../session/types";
 
 export type ChatMessage = {
-  readonly proposalSkus?: readonly (readonly string[])[];
-  readonly proposalRevision?: number;
   readonly role: "user" | "assistant";
   readonly content: string;
 };
@@ -186,8 +184,7 @@ export async function* streamChat(input: ChatInput, context: Context, signal: Ab
       context,
       message,
       summary,
-      history: history.map(({ role, content, proposalSkus, proposalRevision }) =>
-        ({ role, content, proposalSkus, proposalRevision })),
+      history: history.map(({ role, content }) => ({ role, content })),
     }),
     signal,
   });

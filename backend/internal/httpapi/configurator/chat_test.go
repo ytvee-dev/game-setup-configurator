@@ -122,6 +122,10 @@ func TestCatalogChatUsesCurrentIntent(t *testing.T) {
 		{"english budget", "Replace GPU and raise budget to 900 kzt", "replace", "Предпросмотр замены", 900},
 		{"english courtesy", "Could you replace GPU, and raise budget to 900 kzt?", "replace", "Предпросмотр замены", 900},
 		{"late withdrawal", "Поменяй GPU, но я передумал", "replace", "Уточните", 0},
+		{"dash withdrawal", "Замени видеокарту — шучу", "replace", "Уточните", 0},
+		{"english withdrawal", "Replace GPU – just kidding", "replace", "Уточните", 0},
+		{"second sentence withdrawal", "Замени GPU. Это была шутка", "replace", "Уточните", 0},
+		{"dash budget", "Replace GPU — raise budget to 900 kzt", "replace", "Предпросмотр замены", 900},
 		{"contradictory budget", "Замени GPU и повысь бюджет до 900 ₸, не меняй бюджет", "replace", "Уточните", 0},
 		{"component number", "Замени видеокарту на модель с 16 ГБ", "replace", "Предпросмотр замены", 100},
 		{"negated budget", "Поставь видеокарту мощнее, не повышай бюджет до 900 ₸", "replace", "Предпросмотр замены", 100},
@@ -206,47 +210,39 @@ func TestCatalogChatUsesCurrentIntent(t *testing.T) {
 	}
 }
 
-func TestChatConfirmsOnlyOnePriorReplacement(t *testing.T) {
+func TestChatDoesNotRestoreReplacementFromHistory(t *testing.T) {
 	products := map[string]query.Product{}
 	for _, sku := range []string{"base", "next", "other"} {
 		products[sku] = query.Product{Category: "gpu", SKU: sku, PriceKzt: new(int64(20)), Selectable: true}
 	}
 	for _, sample := range []struct {
-		user     string
-		offers   [][]string
-		count    int
-		revision int64
+		name, input string
 	}{
-		{"Замени видеокарту", [][]string{{"next"}}, 1, 0},
-		{"Замени видеокарту", [][]string{{"next"}, {"other"}}, 0, 0},
-		{"Замени видеокарту", nil, 0, 0},
-		{"Не меняй видеокарту", [][]string{{"next"}}, 0, 0},
-		{"Замени видеокарту", [][]string{{"next"}}, 0, 1},
+		{"bare consent", `{"message":"да"}`},
+		{"matching revision", `{"message":"Да, давай его","history":[{"role":"user","content":"Замени GPU и повысь бюджет до 900 ₸"},{"role":"assistant","content":"Предложение next за 20 ₸","proposalSkus":[["next"]],"proposalRevision":0}]}`},
+		{"stale revision", `{"message":"Беру этот вариант","history":[{"role":"user","content":"Замени GPU"},{"role":"assistant","proposalSkus":[["other"]],"proposalRevision":1}]}`},
 	} {
-		catalog := chatCatalog{
-			base:       service.Build{Revision: 1, Lines: service.Resolve([]service.Line{{ID: "gpu", SKU: "base", Quantity: 1}}, products)},
-			candidates: choices{products: products, allowed: map[string]string{"next": "gpu", "other": "gpu"}},
-		}
-		input := chatInput{Message: "Да, давай его", History: []chatMessage{
-			{Role: "user", Content: sample.user}, {Role: "assistant", Content: "Предложение next за 20 ₸", ProposalSKUs: sample.offers, ProposalRevision: &sample.revision},
-		}}
-		answer := provider{}.catalogAnswer(t.Context(), input, &catalog)
-		if len(catalog.variants) != sample.count || catalog.base.Lines[0].SKU != "base" {
-			t.Fatalf("unexpected confirmation: %s (%d variants)", answer, len(catalog.variants))
-		}
-	}
-	catalog := chatCatalog{
-		base: service.Build{Revision: 1, Needs: service.Needs{BudgetKzt: new(int64(100))},
-			Lines: service.Resolve([]service.Line{{ID: "gpu", SKU: "base", Quantity: 1}}, products)},
-		candidates: choices{products: products, allowed: map[string]string{"next": "gpu"}},
-	}
-	input := chatInput{Message: "Да, давай его", History: []chatMessage{
-		{Role: "user", Content: "Замени GPU и повысь бюджет до 900 ₸"},
-		{Role: "assistant", ProposalSKUs: [][]string{{"next"}}, ProposalRevision: new(int64(0))},
-	}}
-	provider{}.catalogAnswer(t.Context(), input, &catalog)
-	if len(catalog.variants) != 1 || *catalog.variants[0].Build.Needs.BudgetKzt != 900 || *catalog.base.Needs.BudgetKzt != 100 {
-		t.Fatal("confirmation must retain the previously requested proposal budget")
+		t.Run(sample.name, func(t *testing.T) {
+			catalog := chatCatalog{
+				base: service.Build{Revision: 1, Needs: service.Needs{BudgetKzt: new(int64(100))},
+					Lines: service.Resolve([]service.Line{{ID: "gpu", SKU: "base", Quantity: 1}}, products)},
+				candidates: choices{products: products, allowed: map[string]string{"next": "gpu", "other": "gpu"}},
+			}
+			var input chatInput
+			if err := json.Unmarshal([]byte(sample.input), &input); err != nil {
+				t.Fatal(err)
+			}
+			p := provider{base: "https://api.cloud.naint.ru/v1", model: "fixture", key: "fixture",
+				client: &http.Client{Transport: chatTestTransport(func(*http.Request) (*http.Response, error) {
+					t.Fatal("unconfirmed consent reached the provider")
+					return nil, nil
+				})}}
+			answer := p.catalogAnswer(t.Context(), input, &catalog)
+			if len(catalog.variants) != 0 || catalog.requestBudget != nil || catalog.base.Lines[0].SKU != "base" ||
+				*catalog.base.Needs.BudgetKzt != 100 || !strings.Contains(answer, "Уточните") {
+				t.Fatalf("chat consent imported a proposal or budget from history: %s", answer)
+			}
+		})
 	}
 }
 
