@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -391,25 +393,66 @@ func sameSnapshot(a, b *index.Snapshot) bool {
 // Activate exposes an already complete projection and its publication ledger
 // in a short transaction. Published or rolled-back releases are immutable.
 func Activate(app core.App, version string) error {
+	return activate(app, version, false, time.Time{})
+}
+
+// ActivateEstimateRefresh is an explicit operator action, outside scheduled publication.
+func ActivateEstimateRefresh(app core.App, version string, now time.Time) error {
+	return activate(app, version, true, now)
+}
+
+func activate(app core.App, version string, estimate bool, now time.Time) error {
 	return app.RunInTransaction(func(tx core.App) error {
 		release, err := findRelease(tx, version)
 		if err != nil {
 			return err
 		}
-		if release.GetString("state") != prepared {
-			return nil
-		}
 		run := release.GetString("retailerRun")
-		done, err := runWasPublished(tx, run)
-		if err != nil || done {
-			return err
-		}
-		latest, err := LatestRetailerJob(tx, false)
-		if err != nil {
-			return err
-		}
-		if latest == nil || latest.GetString("runId") != run || latest.GetString("state") != "staged" {
+		if estimate != strings.HasPrefix(run, store.RetailerAuditPrefix) {
 			return ErrPublicationChanged
+		}
+		if state := release.GetString("state"); state != prepared {
+			if !estimate {
+				return nil
+			}
+			current, err := currentSnapshot(tx)
+			if err != nil {
+				return err
+			}
+			if state == published && current != nil && current.Version == version {
+				return nil
+			}
+			return ErrPublicationChanged
+		}
+		if estimate {
+			job, err := estimateJob(tx, run)
+			if err != nil {
+				return err
+			}
+			observations, err := tx.FindRecordsByFilter(store.ObservationsCollection, "job = {:id}", "", 0, 0, dbx.Params{"id": job.Id})
+			if err != nil {
+				return err
+			}
+			if len(observations) == 0 || len(observations) != job.GetInt("accepted") {
+				return ErrIncompleteSnapshot
+			}
+			for _, observation := range observations {
+				if !freshEstimate(observation.GetDateTime("observedAt").Time(), now) {
+					return ErrPublicationChanged
+				}
+			}
+		} else {
+			done, err := runWasPublished(tx, run)
+			if err != nil || done {
+				return err
+			}
+			latest, err := LatestRetailerJob(tx, false)
+			if err != nil {
+				return err
+			}
+			if latest == nil || latest.GetString("runId") != run || latest.GetString("state") != "staged" {
+				return ErrPublicationChanged
+			}
 		}
 		var snapshot index.Snapshot
 		if err := release.UnmarshalJSONField("snapshot", &snapshot); err != nil {

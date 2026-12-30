@@ -65,6 +65,23 @@ type Projection struct {
 
 var ErrVersionExists = errors.New("catalog version already exists")
 
+// ReadProjections reads the complete private projection for a known version.
+func ReadProjections(app core.App, version string) (map[string]*Projection, error) {
+	rows, err := app.FindRecordsByFilter(collectionName, "version = {:version}", "sku", 0, 0, dbx.Params{"version": version})
+	if err != nil {
+		return nil, err
+	}
+	products := make(map[string]*Projection, len(rows))
+	for _, row := range rows {
+		product := &Projection{SKU: row.GetString("sku"), Category: row.GetString("category")}
+		if err := row.UnmarshalJSONField("product", product); err != nil {
+			return nil, err
+		}
+		products[product.SKU] = product
+	}
+	return products, nil
+}
+
 // MissingSKU returns the first published SKU and category absent from a candidate.
 // Compare the stored projections so older versions without a release ledger are covered.
 func MissingSKU(app core.App, previous, candidate string) (string, error) {
