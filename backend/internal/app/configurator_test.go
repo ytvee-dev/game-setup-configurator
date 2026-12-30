@@ -320,22 +320,17 @@ func TestManualBuildOnPublishedSnapshot(t *testing.T) {
 		t.Fatalf("unpriced pilot item: %+v", partial)
 	}
 	context["lines"] = []service.Line{}
-	if got := edit(map[string]any{"type": "add", "sku": "pilot-gpu", "quantity": 1, "owned": false}, 422).Code; got != "not_available" {
-		t.Fatalf("estimate-only purchase: %q", got)
+	for _, category := range query.BaseCategories() {
+		add("pilot-"+category, false)
 	}
-	context["lines"] = []service.Line{{ID: "saved-estimate", SKU: "pilot-gpu", Quantity: 1}}
 	pilot := post(preview, context, 200).Build
-	if !pilot.IncompletePrice || pilot.KnownTotalKzt != nil || len(pilot.Lines) != 1 ||
-		pilot.Lines[0].Product.Availability != "unknown" || !pilot.Lines[0].Product.EstimateOnly ||
-		pilot.Lines[0].Product.PriceKzt == nil || *pilot.Lines[0].Product.PriceKzt != 10_000 {
-		t.Fatalf("saved estimate must remain visible outside the purchase total: %+v", pilot)
+	if !pilot.Completed || pilot.IncompletePrice || pilot.KnownTotalKzt == nil || *pilot.KnownTotalKzt != 80_000 ||
+		pilot.Lines[0].Product.Availability != "unknown" || !pilot.Lines[0].Product.EstimateOnly {
+		t.Fatalf("priced pilot offers must produce a complete estimate without city stock: %+v", pilot)
 	}
-	if got := edit(map[string]any{"type": "replace", "lineId": pilot.Lines[0].ID, "sku": alternative.SKU}, 422).Code; got != "not_available" {
-		t.Fatalf("estimate-only replacement: %q", got)
-	}
-	context["lines"] = []service.Line{}
-	if owned := add("pilot-gpu", true); !owned.Lines[0].Owned {
-		t.Fatalf("estimate-only item must remain available as owned: %+v", owned)
+	swapped := edit(map[string]any{"type": "replace", "lineId": pilot.Lines[0].ID, "sku": alternative.SKU}, 200).Build
+	if swapped.KnownTotalKzt == nil || *swapped.KnownTotalKzt != 85_000 {
+		t.Fatalf("replacement must update estimate: %+v", swapped)
 	}
 	context["lines"] = []service.Line{}
 	ownedPilot := add(soldOut.SKU, true)

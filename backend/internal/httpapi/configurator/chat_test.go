@@ -10,46 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pocketbase/pocketbase"
 	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/build/service"
-	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/catalog/index"
 	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/catalog/query"
 )
-
-func TestChatShowsEstimateWithoutAllowingPurchase(t *testing.T) {
-	app := pocketbase.NewWithConfig(pocketbase.Config{DefaultDataDir: t.TempDir()})
-	if err := app.Bootstrap(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = app.ResetBootstrapState() })
-	if err := app.RunAllMigrations(); err != nil {
-		t.Fatal(err)
-	}
-	snapshot := index.Snapshot{Version: "estimate-fixture", ObservedAt: time.Now().UTC()}
-	if err := query.StageVersion(app, snapshot.Version, []query.Projection{{
-		SKU: "estimate-gpu", Category: "gpu", Title: "Estimate GPU", URL: "https://shop.kz/offer/estimate-gpu/",
-		PriceKzt: new(int64(440)), EstimateOnly: true, ObservedAt: snapshot.ObservedAt,
-	}}); err != nil {
-		t.Fatal(err)
-	}
-	candidates, err := shortlist(app, snapshot, "", "", map[string]query.Product{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	catalog := chatCatalog{app: app, snapshot: snapshot, candidates: candidates, intent: "build"}
-	found := catalog.search(`{"category":"gpu"}`).(map[string]any)["items"].([]map[string]any)
-	if len(found) != 1 || found[0]["estimateOnly"] != true || found[0]["availability"] != "unknown" ||
-		found[0]["price"] == nil || *found[0]["price"].(*int64) != 440 {
-		t.Fatalf("estimate missing from consultation: %+v", found)
-	}
-	if len(catalog.candidates.allowed) != 0 {
-		t.Fatal("estimate-only offer entered purchase candidates")
-	}
-	catalog.preview(`{"mode":"build","parts":{"gpu":"estimate-gpu"}}`)
-	if len(catalog.variants) != 0 {
-		t.Fatal("estimate-only offer produced a purchase preview")
-	}
-}
 
 func TestChatQuotaPersistsAndResets(t *testing.T) {
 	dir := t.TempDir()
