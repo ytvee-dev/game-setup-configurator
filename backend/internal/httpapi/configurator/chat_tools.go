@@ -21,13 +21,15 @@ var catalogTools = json.RawMessage(`[
 ]`)
 
 type chatCatalog struct {
-	app        core.App
-	snapshot   index.Snapshot
-	city       string
-	base       service.Build
-	candidates choices
-	variants   []variant
-	fullBuild  bool
+	app           core.App
+	snapshot      index.Snapshot
+	city          string
+	base          service.Build
+	candidates    choices
+	variants      []variant
+	fullBuild     bool
+	intent        string
+	requestBudget *int64
 }
 
 func (catalog *chatCatalog) call(call toolCall) any {
@@ -84,10 +86,21 @@ func (catalog *chatCatalog) preview(arguments string) any {
 		return map[string]string{"error": "Укажите найденные SKU по категориям для проверки."}
 	}
 	proposal := suggestion{Mode: input.Mode, Main: input.Parts, Goal: input.Goal, BudgetKzt: input.BudgetKzt}
-	if catalog.fullBuild {
+	if catalog.intent == "build" && catalog.fullBuild {
 		proposal.Mode = "build"
+	}
+	if proposal.Mode != catalog.intent {
+		return map[string]string{"error": "Уточните, какую сборку или замену просит пользователь."}
+	}
+	if proposal.Mode == "replace" {
+		proposal.Goal = nil
+		proposal.BudgetKzt = catalog.requestBudget
+	} else {
 		if catalog.base.Needs.BudgetKzt != nil {
 			proposal.BudgetKzt = catalog.base.Needs.BudgetKzt
+		}
+		if catalog.base.Needs.Goal != nil {
+			proposal.Goal = catalog.base.Needs.Goal
 		}
 	}
 	message, variants := catalog.candidates.recommend(withSuggestedNeeds(catalog.base, proposal), proposal)
@@ -109,6 +122,7 @@ var (
 	fullRequest  = regexp.MustCompile("(?i)(?:собери|собрать|подбери|подобрать) +(?:мне +)?(?:игровой +)?(?:пк|компьютер|сборку)(?:[ ,.!?]|$)")
 	continuation = regexp.MustCompile("(?i)^(?:полностью|целиком|весь пк|полную сборку)(?: +(?:приложи|покажи|собери))?[.!?]*$")
 	kztAmount    = regexp.MustCompile("(?i)(?:^|[^\\p{L}\\p{N}])([0-9][0-9   ]*) *(?:₸|тенге|тг|kzt)")
+	budgetChange = regexp.MustCompile("(?i)(?:^|[^\\p{L}])(?:бюджет(?:ом)?|budget) *(?:до|в|to|of)? *[:=]? *[0-9][0-9   ]* *(?:₸|тенге|тг|kzt)")
 	buildGoal    = regexp.MustCompile("(?i)для +(.+?)(?: +(?:до|за|на|с бюджетом) +[0-9]|[,!.?]|$)")
 )
 
@@ -128,10 +142,8 @@ func (catalog *chatCatalog) identifyBuild(input chatInput) {
 		return
 	}
 	needs := &catalog.base.Needs
-	if m := kztAmount.FindStringSubmatch(text); m != nil {
-		if amount, err := strconv.ParseInt(strings.Join(strings.Fields(m[1]), ""), 10, 64); err == nil && amount > 0 && amount < 1<<53 {
-			needs.BudgetKzt = &amount
-		}
+	if amount := chatBudget(text); amount != nil {
+		needs.BudgetKzt = amount
 	}
 	if m := buildGoal.FindStringSubmatch(text); m != nil {
 		goal := strings.TrimSpace(kztAmount.ReplaceAllString(m[1], " "))
@@ -141,8 +153,36 @@ func (catalog *chatCatalog) identifyBuild(input chatInput) {
 	}
 }
 
+func chatBudget(text string) *int64 {
+	m := kztAmount.FindStringSubmatch(text)
+	if m == nil {
+		return nil
+	}
+	amount, err := strconv.ParseInt(strings.Join(strings.Fields(m[1]), ""), 10, 64)
+	if err != nil || amount < 1 || amount >= 1<<53 {
+		return nil
+	}
+	return &amount
+}
+
 func (p provider) catalogAnswer(ctx stdcontext.Context, input chatInput, catalog *chatCatalog) string {
-	catalog.identifyBuild(input)
+	if p.ready() {
+		catalog.intent = p.currentIntent(ctx, input.Message)
+		switch catalog.intent {
+		case "outside":
+			return "Я могу помочь с подбором комплектующих и проверкой сборки ПК."
+		case "replace":
+			catalog.requestBudget = chatBudget(budgetChange.FindString(input.Message))
+		case "build", "consult":
+		default:
+			return "Уточните, что вы хотите подобрать или проверить в сборке ПК."
+		}
+	} else {
+		catalog.intent = "build"
+	}
+	if catalog.intent == "build" {
+		catalog.identifyBuild(input)
+	}
 	answer := p.providerAnswer(ctx, input, catalog)
 	if !catalog.fullBuild || len(catalog.variants) > 0 {
 		return answer
@@ -200,7 +240,7 @@ func (p provider) providerAnswer(ctx stdcontext.Context, input chatInput, catalo
 
 func (p provider) runCatalogChat(ctx stdcontext.Context, messages []chatMessage, catalog *chatCatalog) (string, error) {
 	const maxToolCalls = 12
-	const finalInstruction = "Дай итоговый ответ обычным текстом прямо сейчас. Используй уже полученные данные. Если проверенный полный состав не готов, перечисли то, что удалось подобрать или проверить, и конкретное уточнение. Не обещай последующих действий."
+	const finalInstruction = "Заверши ответ на текущий запрос из поля message. Используй полученные данные, не приписывай пользователю новых требований. Если проверенный состав не готов, перечисли то, что удалось подобрать или проверить, и задай конкретное уточнение. Не обещай последующих действий."
 	usedTools := 0
 	for round := 0; round < 3 && usedTools < maxToolCalls; round++ {
 		answer, err := p.complete(ctx, messages, catalogTools)

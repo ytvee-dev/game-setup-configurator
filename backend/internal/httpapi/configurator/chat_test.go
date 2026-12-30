@@ -99,6 +99,94 @@ func TestProviderFailure(t *testing.T) {
 	}
 }
 
+type chatTestTransport func(*http.Request) (*http.Response, error)
+
+func (transport chatTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return transport(req)
+}
+
+func TestCatalogChatUsesCurrentIntent(t *testing.T) {
+	for _, sample := range []struct {
+		name, message, intent, want string
+	}{
+		{"off-topic", "Напиши калькулятор на Python", "outside", "подбором"},
+		{"ambiguous", "Сделай по-другому", "unclear", "Уточните"},
+		{"invalid classification", "Какие завтра новости?", "replace gpu", "Уточните"},
+		{"replacement", "Поставь видеокарту мощнее", "replace", "Предпросмотр замены"},
+	} {
+		t.Run(sample.name, func(t *testing.T) {
+			original := query.Product{Category: "gpu", SKU: "base", Selectable: true, PriceKzt: new(int64(10))}
+			replacement := query.Product{Category: "gpu", SKU: "upgrade", Selectable: true, PriceKzt: new(int64(20))}
+			products := map[string]query.Product{"base": original, "upgrade": replacement}
+			catalog := chatCatalog{
+				base: service.Build{
+					Needs: service.Needs{Goal: new("игры"), BudgetKzt: new(int64(100))},
+					Lines: service.Resolve([]service.Line{{ID: "gpu", SKU: "base", Quantity: 1}}, products),
+				},
+				candidates: choices{products: products, allowed: map[string]string{"upgrade": "gpu"}},
+			}
+			input := chatInput{Message: sample.message, History: []chatMessage{
+				{Role: "user", Content: "Подбери ПК для игр за 100 ₸"},
+				{Role: "assistant", Content: "Есть вариант с видеокартой на 16 ГБ."},
+			}}
+			calls := 0
+			p := provider{base: "https://api.cloud.naint.ru/v1", model: "fixture", key: "fixture-key",
+				client: &http.Client{Transport: chatTestTransport(func(req *http.Request) (*http.Response, error) {
+					calls++
+					var body struct {
+						Messages []chatMessage
+						Tools    json.RawMessage
+					}
+					if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+						t.Fatal(err)
+					}
+					answer := chatMessage{Content: "Учёл запрос на видеокарту 16 ГБ."}
+					switch {
+					case calls == 1 && len(body.Tools) == 0:
+						if len(body.Messages) != 2 || !strings.Contains(body.Messages[1].Content, input.Message) {
+							t.Fatalf("intent check received extra context: %+v", body.Messages)
+						}
+						answer.Content = sample.intent
+					case sample.intent == "replace" && calls == 2:
+						if !strings.Contains(body.Messages[len(body.Messages)-1].Content, input.Message) {
+							t.Fatal("current request missing from tool round")
+						}
+						call := toolCall{ID: "preview", Type: "function"}
+						call.Function.Name = "preview_build"
+						call.Function.Arguments = `{"mode":"replace","parts":{"gpu":"upgrade"},"goal":"выдуманная цель","budgetKzt":999}`
+						answer = chatMessage{ToolCalls: []toolCall{call}}
+					case sample.intent == "replace" && calls == 3:
+						answer.Content = "Предпросмотр замены"
+					}
+					bodyJSON, err := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": answer}}})
+					if err != nil {
+						t.Fatal(err)
+					}
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(string(bodyJSON)))}, nil
+				})},
+			}
+			got := p.catalogAnswer(t.Context(), input, &catalog)
+			if !strings.Contains(got, sample.want) || strings.Contains(got, "16 ГБ") {
+				t.Fatalf("unexpected answer: %q", got)
+			}
+			if catalog.base.Lines[0].SKU != "base" || *catalog.base.Needs.BudgetKzt != 100 || *catalog.base.Needs.Goal != "игры" {
+				t.Fatal("changed the original build or requirements")
+			}
+			if sample.intent == "replace" {
+				if calls != 3 || len(catalog.variants) != 1 {
+					t.Fatalf("expected a replacement preview: calls=%d variants=%d", calls, len(catalog.variants))
+				}
+				build := catalog.variants[0].Build
+				if build.Lines[0].SKU != "upgrade" || *build.Needs.BudgetKzt != 100 || *build.Needs.Goal != "игры" {
+					t.Fatalf("preview changed unrelated requirements: %+v", build)
+				}
+			} else if calls != 1 || len(catalog.variants) != 0 {
+				t.Fatal("unrelated or unclear request reached the catalog agent")
+			}
+		})
+	}
+}
+
 func TestCatalogChatToolAndPlainText(t *testing.T) {
 	for _, rejectTools := range []bool{false, true} {
 		calls := 0
@@ -158,12 +246,18 @@ func TestCatalogPreviewKeepsUnknownSKUOut(t *testing.T) {
 		candidates.cheapest[category] = category
 		parts[category] = category
 	}
-	catalog := chatCatalog{candidates: candidates}
+	catalog := chatCatalog{candidates: candidates, intent: "build"}
+	payload, _ := json.Marshal(map[string]any{"mode": "build", "parts": parts, "goal": "игры", "budgetKzt": 100})
+	catalog.intent = "consult"
+	catalog.preview(string(payload))
+	if len(catalog.variants) != 0 {
+		t.Fatal("a question about the current build allowed an unsolicited preview")
+	}
+	catalog.intent = "build"
 	catalog.preview(`{"mode":"build","parts":{"gpu":"invented"},"goal":"игры","budgetKzt":100}`)
 	if len(catalog.variants) != 0 {
 		t.Fatal("preview exposed unknown SKU")
 	}
-	payload, _ := json.Marshal(map[string]any{"mode": "build", "parts": parts, "goal": "игры", "budgetKzt": 100})
 	catalog.preview(string(payload))
 	if len(catalog.variants) != 1 || *catalog.variants[0].Build.KnownTotalKzt != 80 {
 		t.Fatal("valid preview did not use server total")
