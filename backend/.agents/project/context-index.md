@@ -4,7 +4,7 @@
 
 ## Приоритетные документы
 
-[Архитектура](architecture.md) · [Пути](ownership.md) · [Источники](wiki-references.md). Описана целевая структура. Наличие файлов проверяй в своей ветке.
+[Архитектура](architecture.md) · [Пути](ownership.md) · [Источники](../../../.agents/project/wiki-references.md). Описана целевая структура. Наличие файлов проверяй в своей ветке.
 
 ## Точки входа
 
@@ -24,7 +24,7 @@ internal/agent/, benchmarks/, quotes/, jobs/ · при работе с внеш�
 
 ## Проверка
 
-Используй [профиль команд](verification-profile.md) и [роли](../roles/README.md).
+Используй [профиль команд](verification-profile.md) и [роли](../../../.agents/roles/README.md).
 
 ---
 
