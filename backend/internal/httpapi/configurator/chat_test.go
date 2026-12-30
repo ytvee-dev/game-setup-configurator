@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -197,5 +198,45 @@ func TestCatalogChatDoesNotReturnToolPreamble(t *testing.T) {
 	answer, err := p.runCatalogChat(ctx.Background(), []chatMessage{{Role: "user", Content: "test"}}, &chatCatalog{})
 	if err != nil || calls != 4 || answer != "Данных для полного состава пока мало." {
 		t.Fatalf("final response: %q, err=%v, calls=%d", answer, err, calls)
+	}
+}
+
+func TestWholePCFollowUp(t *testing.T) {
+	c := choices{products: map[string]query.Product{}, allowed: map[string]string{}, cheapest: map[string]string{}}
+	for _, cat := range query.BaseCategories() {
+		c.products[cat] = query.Product{SKU: cat, Category: cat, Selectable: true, PriceKzt: new(int64(100000))}
+		c.allowed[cat] = cat
+		c.cheapest[cat] = cat
+	}
+	request := "Собери ПК для CS2 за 1 200 000 ₸"
+	owned := service.Resolve([]service.Line{{ID: "own", SKU: "gpu", Quantity: 1, Owned: true}}, c.products)
+	for _, input := range []chatInput{
+		{Message: request},
+		{Message: "Собери ПК для CS2 1 200 000 ₸"},
+		{Message: "полностью приложи", History: []chatMessage{{Role: "user", Content: request}, {Role: "assistant", Content: "уточните"}}},
+	} {
+		catalog := chatCatalog{candidates: c, base: service.Build{Lines: owned}}
+		var p provider
+		answer := p.catalogAnswer(t.Context(), input, &catalog)
+		if len(catalog.variants) != 1 {
+			t.Fatal(answer)
+		}
+		b := catalog.variants[0].Build
+		if len(b.Lines) != 8 || !b.Lines[0].Owned || *b.KnownTotalKzt != 700000 || *b.Needs.BudgetKzt != 1200000 || *b.Needs.Goal != "CS2" {
+			t.Fatal(b)
+		}
+		catalog.variants = nil
+		catalog.preview(`{"mode":"replace","parts":{"cpu":"cpu"}}`)
+		if len(catalog.variants) != 1 || len(catalog.variants[0].Build.Lines) != 8 {
+			t.Fatal("full request treated as replacement")
+		}
+	}
+	delete(c.cheapest, "cpu")
+	delete(c.allowed, "cpu")
+	delete(c.products, "cpu")
+	catalog := chatCatalog{candidates: c}
+	answer := provider{}.catalogAnswer(t.Context(), chatInput{Message: request}, &catalog)
+	if len(catalog.variants) != 0 || !strings.Contains(answer, "процессор") {
+		t.Fatal(answer)
 	}
 }

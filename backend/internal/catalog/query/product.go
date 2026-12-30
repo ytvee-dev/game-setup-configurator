@@ -44,11 +44,14 @@ func (projection Projection) forCity(cityID string) Product {
 		product.Images = []string{}
 	}
 	if projection.EstimateOnly {
-		product.Selectable = true
+		product.Selectable = !projection.SoldOut && product.PriceKzt != nil && *product.PriceKzt > 0
 		if projection.SoldOut {
 			product.Availability = "unavailable"
 		} else {
 			product.Availability = "unknown"
+			if !product.Selectable {
+				product.Reason = new("Цена не подтверждена")
+			}
 		}
 		return product
 	}
@@ -78,7 +81,8 @@ func (projection Projection) forCity(cityID string) Product {
 		reason := "Наличие не подтверждено"
 		product.Reason = &reason
 	}
-	if product.Selectable && product.PriceKzt == nil {
+	if product.Selectable && (product.PriceKzt == nil || *product.PriceKzt <= 0) {
+		product.Selectable = false
 		reason := "Цена не подтверждена"
 		product.Reason = &reason
 	}

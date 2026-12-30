@@ -21,18 +21,18 @@
   gap: 4px;
 }
 
-.catalog-list :is(input[type="search"], select, button, summary) {
+.catalog-list :is(input[type="search"], select, button) {
   min-height: 44px;
 }
 
-.catalog-list :is(input[type="search"], select, button) {
+.catalog-list :is(input[type="search"], select, button:not(.accordion-trigger)) {
   padding: 6px 10px;
   border: 1px solid var(--color-line);
   border-radius: 8px;
   background: var(--color-surface);
 }
 
-.catalog-list :is(input, select, summary):focus-visible {
+.catalog-list :is(input, select, .accordion-trigger):focus-visible {
   outline: 2px solid var(--color-action);
   outline-offset: 2px;
 }
@@ -52,12 +52,6 @@
 
 .catalog-filters {
   flex: 1 0 100%;
-}
-
-.catalog-filters summary {
-  width: fit-content;
-  padding-block: 10px;
-  cursor: pointer;
 }
 
 .catalog-filters fieldset {
@@ -96,12 +90,28 @@
 
 .catalog-product-info {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: 4px;
 }
 
 .catalog-product :is(h3, .catalog-price) {
   font-weight: 600;
+}
+
+.catalog-specs {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.catalog-specs dl > div {
+  padding-block: 6px;
+  border-top: 1px solid var(--color-line);
+}
+
+.catalog-specs dt {
+  color: var(--color-secondary);
 }
 
 .catalog-product img,

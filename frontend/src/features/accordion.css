@@ -1,0 +1,44 @@
+.accordion-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  width: 100%;
+  padding-block: 8px;
+  text-align: left;
+  color: var(--color-action);
+}
+
+.accordion-trigger > svg {
+  flex: none;
+  transition: transform 220ms ease;
+}
+
+.accordion-trigger[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+
+.accordion-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 260ms ease, opacity 200ms ease;
+}
+
+.accordion-panel > div {
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.accordion-trigger[aria-expanded="true"] + .accordion-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .accordion-trigger > svg,
+  .accordion-panel {
+    transition: none;
+  }
+}

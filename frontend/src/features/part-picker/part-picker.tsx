@@ -4,7 +4,7 @@ import { useRef, useState, type ReactElement } from "react";
 import { CatalogList } from "../catalog/catalog-list";
 import "./part-picker.css";
 
-type PartAction = { type: "add" } | { type: "replace"; lineId: string };
+type PartAction = { type: "add" } | { type: "replace"; lineId: string; owned: boolean };
 
 export type PartChoice = {
   action: PartAction;
@@ -66,6 +66,7 @@ export function PartPicker({
             </Dialog.Close>
           </header>
           <CatalogList
+            replaceOwned={action.type === "replace" ? action.owned : undefined}
             category={category}
             cityId={cityId}
             catalogVersion={catalogVersion}

@@ -4,12 +4,12 @@ import type { BuildSelection, Context, Line, Needs, ResponseContext } from "../s
 export type ConfiguratorAction =
   | { type: "add"; sku: string; quantity: number; owned: boolean }
   | { type: "replace"; sku: string; lineId: string }
+  | { type: "setQuantity"; lineId: string; quantity: number }
   | { type: "remove"; lineId: string }
   | { type: "setOwned"; lineId: string; owned: boolean }
-  | { type: "setCity"; cityId: string | null }
   | { type: "setNeeds"; needs: Needs };
 
-type DisplayProduct = Pick<Product, "category" | "title" | "priceKzt" | "canMarkOwned">;
+type DisplayProduct = Pick<Product, "category" | "title" | "priceKzt" | "canMarkOwned" | "specs" | "estimateOnly" | "reviewRequired"> & { availability?: Product["availability"] };
 
 type BuildCheck = {
   ruleId: string;
@@ -81,7 +81,12 @@ function isNeeds(value: unknown): value is Needs {
 
 function isProduct(value: unknown, sku: string): value is DisplayProduct {
   return isRecord(value) && value.sku === sku && isText(value.category) && isText(value.title) &&
-    isNullableNatural(value.priceKzt) && typeof value.canMarkOwned === "boolean";
+    isNullableNatural(value.priceKzt) && typeof value.canMarkOwned === "boolean" &&
+    (value.specs === undefined || (isRecord(value.specs) && Object.values(value.specs).every(isText))) &&
+    (value.estimateOnly === undefined || typeof value.estimateOnly === "boolean") &&
+    (value.reviewRequired === undefined || typeof value.reviewRequired === "boolean") &&
+    (value.availability === undefined || value.availability === "unknown" || value.availability === "local" ||
+      value.availability === "unavailable" || value.availability === "delivery" || value.availability === "national");
 }
 
 function isNullableNumber(value: unknown): value is number | null {
@@ -104,7 +109,7 @@ function isRecommendation(value: unknown): value is BuildRecommendation {
   return isRecord(value) && isText(value.ruleId) && isText(value.text);
 }
 
-function isBuild(value: unknown): value is ConfiguratorBuild {
+export function isBuild(value: unknown): value is ConfiguratorBuild {
   if (!isRecord(value) || !Array.isArray(value.lines)) return false;
   return isNatural(value.revision) && isText(value.catalogVersion) && isNullableText(value.cityId) &&
     isNeeds(value.needs) && isNullableNatural(value.knownTotalKzt) &&
@@ -138,7 +143,7 @@ export async function requestBuild(
     throw new Error("Сервер не смог проверить сборку. Повторите попытку.");
   }
 
-  const expectedCity = action?.type === "setCity" ? action.cityId : context.cityId;
+  const expectedCity = context.cityId;
   if (!isRecord(result) || result.requestId !== context.requestId || result.sessionId !== context.sessionId ||
     result.revision !== context.revision || !isText(result.catalogVersion) ||
     !isBuild(result.build) || result.build.revision !== result.revision ||

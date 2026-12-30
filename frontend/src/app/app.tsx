@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
-import { useCatalogCities } from "../features/welcome/use-catalog-cities";
-import { ConsultationSession } from "../session/session";
+import { ConsultationSession, pilotCity } from "../session/session";
 import { ChatRoute } from "./chat-route";
 import { ConfiguratorRoute } from "./configurator-route";
 import { Header } from "./header/header";
@@ -50,20 +49,13 @@ function ConsultationApp() {
 
 function ConsultationRoutes({ session }: { session: ConsultationSession }) {
   const { consultation, storage } = useSyncExternalStore(session.subscribe, session.getSnapshot);
-  const catalog = useCatalogCities();
   const [configurator, setConfigurator] = useState(isConfigurator);
+  // Keep the previous conversation recoverable until the first new answer is saved.
+  const [newChat, setNewChat] = useState(0);
   const [chatDraft, setChatDraft] = useState<{ sessionId: string; text: string }>();
   const shell = useRef<HTMLDivElement>(null);
   const focusRoute = useRef(false);
   const draft = chatDraft?.sessionId === consultation.sessionId ? chatDraft.text : "";
-  const cityName = catalog.list.status === "ready"
-    ? catalog.list.cities.find(({ id }) => id === consultation.cityId)?.name
-    : undefined;
-  const cityPicker = {
-    ...catalog,
-    cityId: consultation.cityId,
-    onCityChange: (cityId: string | null) => { void session.setCity(cityId); },
-  };
 
   useEffect(() => {
     function restoreRoute() {
@@ -126,9 +118,12 @@ function ConsultationRoutes({ session }: { session: ConsultationSession }) {
     >
       <Header
         currentPage={configurator ? "configurator" : "chat"}
-        location={consultation.cityId === null ? "Казахстан" : cityName ?? "Город выбран"}
-        canReset={draft.length > 0 || consultation.revision > 0}
-        onReset={() => { void session.reset(); }}
+        location={pilotCity.name}
+        canReset={draft.length > 0 || (!newChat && !!consultation.history)}
+        onReset={() => {
+          setChatDraft(undefined);
+          setNewChat((generation) => generation + 1);
+        }}
       />
       {storage === "temporary" && (
         <p className="session-notice" role="status">
@@ -136,11 +131,14 @@ function ConsultationRoutes({ session }: { session: ConsultationSession }) {
         </p>
       )}
       {configurator ? (
-        <ConfiguratorRoute cityPicker={cityPicker} consultation={consultation} session={session} />
+        <ConfiguratorRoute consultation={consultation} session={session} />
       ) : (
         <ChatRoute
-          cityPicker={cityPicker}
-          history={consultation.history}
+          key={consultation.sessionId + ":" + newChat}
+          fresh={newChat > 0}
+          onFirstAnswer={() => setNewChat(0)}
+          session={session}
+          consultation={consultation}
           draft={draft}
           onDraftChange={(text) => setChatDraft({ sessionId: consultation.sessionId, text })}
           temporary={storage === "temporary"}

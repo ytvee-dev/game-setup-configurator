@@ -1,4 +1,4 @@
-import { ChatRequestError, streamChat, type ChatFinal, type ChatInput } from "../../../api/chat";
+import { isProposal, ChatRequestError, streamChat, type ChatFinal, type ChatInput } from "../../../api/chat";
 import type { ConsultationSession } from "../../../session/session";
 
 type ChatTurnResult =
@@ -8,6 +8,7 @@ type ChatTurnResult =
 
 type ChatTurnOptions = {
   readonly signal: AbortSignal;
+  readonly fresh?: boolean;
   readonly onProgress?: (text: string) => void;
 };
 
@@ -20,13 +21,13 @@ const interrupted = {
 export async function runChatTurn(
   session: ConsultationSession,
   input: ChatInput,
-  { signal, onProgress }: ChatTurnOptions,
+  { signal, onProgress, fresh }: ChatTurnOptions,
 ): Promise<ChatTurnResult> {
   if (signal.aborted) return { type: "discarded" };
   await session.refresh();
   if (signal.aborted) return { type: "discarded" };
 
-  const history = session.getSnapshot().consultation.history;
+  const history = fresh ? null : session.getSnapshot().consultation.history;
   const { context, signal: requestSignal } = session.begin("change");
   const cancel = () => session.cancel(context.requestId);
   signal.addEventListener("abort", cancel, { once: true });
@@ -49,10 +50,23 @@ export async function runChatTurn(
         }
         if (event.type === "error") return { type: "error", error: event };
 
+        const proposals = event.variants.filter(isProposal).map(({ id, build, differences, caveats }) => ({
+          id, differences, caveats,
+          build: {
+            ...build,
+            lines: build.lines.map(({ lineId, sku, owned, quantity, product }) => ({
+              lineId, sku, owned, quantity,
+              product: product && {
+                sku, title: product.title, category: product.category,
+                priceKzt: product.priceKzt, canMarkOwned: product.canMarkOwned,
+              },
+            })),
+          },
+        }));
         const saved = await session.accept(event, event.build, [
           ...(Array.isArray(history) ? history : []),
           { role: "user", content: input.message },
-          { role: "assistant", content: event.text, answerId: event.answerId },
+          { role: "assistant", content: event.text, answerId: event.answerId, proposals },
         ]);
         return saved ? { type: "final", event } : { type: "discarded" };
       }

@@ -1,4 +1,4 @@
-import { Box, Cpu, MessageCircle, SquarePen } from "lucide-react";
+import { Box, Cpu, MessageCircle, RotateCcw } from "lucide-react";
 import { Feedback } from "../../features/feedback/feedback";
 
 type HeaderProps = {
@@ -45,12 +45,12 @@ export function Header({ currentPage, location, canReset, onReset }: HeaderProps
             <button
               className="header-action"
               type="button"
+              aria-label="Начать заново"
               title="Начать заново"
               disabled={!canReset}
               onClick={onReset}
             >
-              <SquarePen size={18} aria-hidden="true" />
-              <span>Начать заново</span>
+              <RotateCcw size={18} aria-hidden="true" />
             </button>
           )}
         </nav>

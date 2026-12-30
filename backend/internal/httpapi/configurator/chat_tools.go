@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -25,6 +27,7 @@ type chatCatalog struct {
 	base       service.Build
 	candidates choices
 	variants   []variant
+	fullBuild  bool
 }
 
 func (catalog *chatCatalog) call(call toolCall) any {
@@ -81,6 +84,12 @@ func (catalog *chatCatalog) preview(arguments string) any {
 		return map[string]string{"error": "Укажите найденные SKU по категориям для проверки."}
 	}
 	proposal := suggestion{Mode: input.Mode, Main: input.Parts, Goal: input.Goal, BudgetKzt: input.BudgetKzt}
+	if catalog.fullBuild {
+		proposal.Mode = "build"
+		if catalog.base.Needs.BudgetKzt != nil {
+			proposal.BudgetKzt = catalog.base.Needs.BudgetKzt
+		}
+	}
 	message, variants := catalog.candidates.recommend(withSuggestedNeeds(catalog.base, proposal), proposal)
 	if len(variants) == 0 {
 		return map[string]any{"message": message, "previewAvailable": false}
@@ -96,7 +105,78 @@ func (catalog *chatCatalog) preview(arguments string) any {
 	}
 }
 
+var (
+	fullRequest  = regexp.MustCompile("(?i)(?:собери|собрать|подбери|подобрать) +(?:мне +)?(?:игровой +)?(?:пк|компьютер|сборку)(?:[ ,.!?]|$)")
+	continuation = regexp.MustCompile("(?i)^(?:полностью|целиком|весь пк|полную сборку)(?: +(?:приложи|покажи|собери))?[.!?]*$")
+	kztAmount    = regexp.MustCompile("(?i)(?:^|[^\\p{L}\\p{N}])([0-9][0-9   ]*) *(?:₸|тенге|тг|kzt)")
+	buildGoal    = regexp.MustCompile("(?i)для +(.+?)(?: +(?:до|за|на|с бюджетом) +[0-9]|[,!.?]|$)")
+)
+
+// A follow-up can reuse an explicit request, never a price in an assistant response.
+func (catalog *chatCatalog) identifyBuild(input chatInput) {
+	text := strings.TrimSpace(input.Message)
+	if continuation.MatchString(text) {
+		for i := len(input.History) - 1; i >= 0; i-- {
+			if input.History[i].Role == "user" && !continuation.MatchString(strings.TrimSpace(input.History[i].Content)) {
+				text = input.History[i].Content
+				break
+			}
+		}
+	}
+	catalog.fullBuild = fullRequest.MatchString(text)
+	if !catalog.fullBuild {
+		return
+	}
+	needs := &catalog.base.Needs
+	if m := kztAmount.FindStringSubmatch(text); m != nil {
+		if amount, err := strconv.ParseInt(strings.Join(strings.Fields(m[1]), ""), 10, 64); err == nil && amount > 0 && amount < 1<<53 {
+			needs.BudgetKzt = &amount
+		}
+	}
+	if m := buildGoal.FindStringSubmatch(text); m != nil {
+		goal := strings.TrimSpace(kztAmount.ReplaceAllString(m[1], " "))
+		if goal != "" {
+			needs.Goal = new(cut(goal, 240))
+		}
+	}
+}
+
 func (p provider) catalogAnswer(ctx stdcontext.Context, input chatInput, catalog *chatCatalog) string {
+	catalog.identifyBuild(input)
+	answer := p.providerAnswer(ctx, input, catalog)
+	if !catalog.fullBuild || len(catalog.variants) > 0 {
+		return answer
+	}
+	if catalog.base.Needs.Goal == nil || catalog.base.Needs.BudgetKzt == nil {
+		if p.ready() {
+			return answer
+		}
+		question, _ := catalog.candidates.recommend(catalog.base, suggestion{Mode: "build"})
+		return question
+	}
+	// With no tool result, use the same checked preview path. Do not apply
+	// the proposal or save its budget until the user accepts it.
+	picks := make(map[string]string)
+	for sku, category := range catalog.candidates.allowed {
+		p := catalog.candidates.products[sku]
+		if p.ReviewRequired || p.PriceKzt == nil {
+			continue
+		}
+		prev, exists := picks[category]
+		if !exists || *p.PriceKzt < *catalog.candidates.products[prev].PriceKzt ||
+			(*p.PriceKzt == *catalog.candidates.products[prev].PriceKzt && sku < prev) {
+			picks[category] = sku
+		}
+	}
+	text, variants := catalog.candidates.recommend(catalog.base, suggestion{Mode: "build", Main: picks, Why: "Базовый вариант из доступных товаров с ценой. Проверьте соответствие вашим задачам."})
+	catalog.variants = variants
+	if len(variants) > 0 {
+		return "Базовый подбор по каталогу. " + text
+	}
+	return text
+}
+
+func (p provider) providerAnswer(ctx stdcontext.Context, input chatInput, catalog *chatCatalog) string {
 	const fallback = "Сейчас консультант не смог обработать запрос. Выбранные компоненты сохранены. Можно повторить запрос или продолжить подбор в конфигураторе."
 	if !p.ready() {
 		return fallback

@@ -22,7 +22,7 @@
   color: var(--color-secondary);
 }
 
-.build-group:not(details) {
+section.build-group {
   display: grid;
   gap: 8px;
 }
@@ -34,17 +34,8 @@
 }
 
 .build-group h3,
-.build-group summary {
+.build-group .accordion-trigger {
   font-weight: 600;
-}
-
-.build-group summary {
-  min-height: 36px;
-  cursor: pointer;
-}
-
-.build-group[open] > summary {
-  margin-bottom: 8px;
 }
 
 .build-rows {
@@ -94,12 +85,19 @@
 }
 
 .build-controls label {
+  margin-inline-end: auto;
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.build-panel button {
+.build-controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.build-panel button:not(.accordion-trigger) {
   width: fit-content;
   min-height: 36px;
   padding: 4px 10px;

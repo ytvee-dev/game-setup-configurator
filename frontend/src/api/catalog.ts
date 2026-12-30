@@ -16,6 +16,9 @@ export type Product = {
   selectable: boolean;
   canMarkOwned: boolean;
   reason: string | null;
+  estimateOnly?: boolean;
+  reviewRequired?: boolean;
+  specs?: Record<string, string>;
 };
 
 export type CatalogPage = {
@@ -33,6 +36,7 @@ export type CatalogQuery = {
   filters: CatalogFilters;
   sort: CatalogSort | "";
   limit: number;
+  purchasableOnly?: boolean;
   cursor: string | null;
   catalogVersion: string | null;
 };
@@ -72,7 +76,10 @@ function isProduct(value: unknown, category: string): value is Product {
       availability === "unavailable" || availability === "unknown") &&
     isStringList(value.cities) && isDate(value.observedAt) &&
     typeof value.selectable === "boolean" && typeof value.canMarkOwned === "boolean" &&
-    (value.reason === null || typeof value.reason === "string")
+    (value.reason === null || typeof value.reason === "string") &&
+    (value.estimateOnly === undefined || typeof value.estimateOnly === "boolean") &&
+    (value.reviewRequired === undefined || typeof value.reviewRequired === "boolean") &&
+    (value.specs === undefined || (isRecord(value.specs) && Object.values(value.specs).every(isText)))
   );
 }
 
@@ -90,6 +97,7 @@ function isCatalogPage(value: unknown, category: string): value is CatalogPage {
 export async function loadCatalogPage(query: CatalogQuery, signal: AbortSignal): Promise<CatalogPage> {
   const params = new URLSearchParams({ category: query.category, limit: String(query.limit) });
   if (query.cityId !== null) params.set("cityId", query.cityId);
+  if (query.purchasableOnly) params.set("purchasableOnly", "true");
   if (query.q) params.set("q", query.q);
   if (Object.keys(query.filters).length > 0) params.set("filters", JSON.stringify(query.filters));
   if (query.sort) params.set("sort", query.sort);

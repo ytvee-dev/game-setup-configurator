@@ -1,4 +1,5 @@
 import { openDatabase, updateDatabase, type SessionChange } from "./storage";
+import { createUuid } from "./uuid";
 import type {
   BuildSelection,
   Consultation,
@@ -19,12 +20,20 @@ interface RequestOptions {
   readonly catalogVersion?: string;
 }
 
+export const pilotCity = { id: "ast", name: "Астана" } as const;
+
+function normalizePilotCity(current: Consultation): Consultation {
+  if (current.cityId === pilotCity.id) return current;
+  // Invalidate old city-specific prices and offers, keeping the user's parts and chat.
+  return { ...current, cityId: pilotCity.id, catalogVersion: null, revision: current.revision + 1 };
+}
+
 function newConsultation(): Consultation {
   return {
-    sessionId: crypto.randomUUID(),
+    sessionId: createUuid(),
     revision: 0,
     catalogVersion: null,
-    cityId: null,
+    cityId: pilotCity.id,
     needs: {
       goal: null,
       budgetKzt: null,
@@ -73,14 +82,17 @@ export class ConsultationSession {
 
   static async open() {
     const initial = newConsultation();
+    let read = initial;
     let database: IDBDatabase | undefined;
     try {
       database = await openDatabase(window.indexedDB);
-      const { consultation } = await updateDatabase(database, initial, (current) => current, () => {});
+      const { consultation } = await updateDatabase(database, initial, normalizePilotCity, (saved) => {
+        read = saved;
+      });
       return new ConsultationSession(consultation, database);
     } catch {
       database?.close();
-      return new ConsultationSession(initial);
+      return new ConsultationSession(normalizePilotCity(read));
     }
   }
 
@@ -96,7 +108,7 @@ export class ConsultationSession {
     const { sessionId, revision, catalogVersion, cityId, needs, lines } = this.snapshot.consultation;
     const version = kind === "restore" ? options?.catalogVersion : catalogVersion ?? options?.catalogVersion;
     const context: Context = {
-      requestId: crypto.randomUUID(),
+      requestId: createUuid(),
       sessionId,
       revision,
       ...(version == null ? {} : { catalogVersion: version }),
@@ -125,6 +137,7 @@ export class ConsultationSession {
     if (
       !request ||
       request.kind === "read" ||
+      build.cityId !== request.context.cityId ||
       build.revision !== response.revision ||
       build.catalogVersion !== response.catalogVersion
     ) return Promise.resolve(false);
@@ -162,15 +175,7 @@ export class ConsultationSession {
     return this.enqueue(() => this.update(newConsultation));
   }
 
-  setCity(cityId: Consultation["cityId"]) {
-    const { sessionId } = this.snapshot.consultation;
-    return this.enqueue(() => this.update((current) => {
-      if (current.sessionId !== sessionId || current.cityId === cityId) return current;
-      return { ...current, cityId, revision: current.revision + 1 };
-    }));
-  }
-
-  refresh = () => this.enqueue(() => this.update((current) => current));
+  refresh = () => this.enqueue(() => this.update(normalizePilotCity));
 
   close() {
     this.closed = true;

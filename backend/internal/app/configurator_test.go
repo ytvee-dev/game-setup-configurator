@@ -311,7 +311,11 @@ func TestManualBuildOnPublishedSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	context["catalogVersion"], context["lines"] = pilotVersion, []service.Line{}
-	partial := add(soldOut.SKU, false)
+	if got := edit(map[string]any{"type": "add", "sku": soldOut.SKU, "quantity": 1, "owned": false}, 422).Code; got != "not_available" {
+		t.Fatalf("unavailable pilot purchase: %q", got)
+	}
+	context["lines"] = []service.Line{{ID: "saved", SKU: soldOut.SKU, Quantity: 1}}
+	partial := post(preview, context, 200).Build
 	if !partial.IncompletePrice || partial.KnownTotalKzt != nil || partial.Lines[0].Product.Availability != "unavailable" {
 		t.Fatalf("unpriced pilot item: %+v", partial)
 	}

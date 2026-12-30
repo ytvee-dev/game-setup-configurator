@@ -29,12 +29,13 @@ var (
 )
 
 type Criteria struct {
-	Category string
-	CityID   string
-	Text     string
-	Filters  map[string][]string
-	Sort     string
-	Limit    int
+	Category        string
+	CityID          string
+	Text            string
+	Filters         map[string][]string
+	Sort            string
+	Limit           int
+	PurchasableOnly bool
 }
 
 type Facet struct {
@@ -105,7 +106,10 @@ func Search(app core.App, snapshot index.Snapshot, criteria Criteria, token stri
 			}
 		}
 		if product.matchesFilters(criteria.Filters) {
-			items = append(items, product.forCity(criteria.CityID))
+			item := product.forCity(criteria.CityID)
+			if !criteria.PurchasableOnly || item.Selectable {
+				items = append(items, item)
+			}
 		}
 	}
 	slices.SortFunc(items, func(a, b Product) int { return compareProducts(a, b, criteria.Sort) })

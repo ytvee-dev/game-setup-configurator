@@ -1,10 +1,13 @@
+import { Accordion } from "../accordion";
 import { MessageSquareText } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { createUuid } from "../../session/uuid";
 import { postFeedback, type FeedbackBody, type FeedbackType } from "./feedback-request";
 import "./feedback.css";
 
 export function Feedback() {
   const titleId = useId();
+  const formId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -67,7 +70,7 @@ export function Feedback() {
     const payload = JSON.stringify(body);
     let requestId = attempts.current.get(payload);
     if (!requestId) {
-      requestId = crypto.randomUUID();
+      requestId = createUuid();
       attempts.current.set(payload, requestId);
     }
     pending.current = true;
@@ -110,7 +113,7 @@ export function Feedback() {
         close();
       }}>
         <h2 id={titleId}>Обратная связь</h2>
-        <form hidden={accepted} noValidate onSubmit={submit} onChange={() => setError(undefined)}>
+        <form id={formId} hidden={accepted} noValidate onSubmit={submit} onChange={() => setError(undefined)}>
           <fieldset className="feedback-fields" disabled={sending}>
             <label>
               Тип обращения
@@ -136,25 +139,28 @@ export function Feedback() {
               {type === "rating" ? "Комментарий (необязательно)" : "Описание ошибки (обязательно)"}
               <textarea name="comment" rows={3} required={type !== "rating"} />
             </label>
-            <details className="feedback-context">
-              <summary>Добавить идентификаторы (необязательно)</summary>
+            <Accordion className="feedback-context" title="Добавить идентификаторы (необязательно)">
               <label>SKU товара<input name="sku" /></label>
               <label>ID правила<input name="ruleId" /></label>
               <label>ID ответа<input name="answerId" /></label>
-            </details>
+            </Accordion>
           </fieldset>
           <div role="alert">{error?.message}</div>
-          <button ref={submitButton} type="submit" className="feedback-submit" aria-disabled={sending}>
-            {error?.retry ? "Повторить отправку" : "Отправить"}
-          </button>
         </form>
         <div role="status">
           {sending && "Отправляем обращение…"}
           {accepted && "Спасибо. Обращение принято."}
         </div>
-        <button ref={closeButton} type="button" className="feedback-close" onClick={close}>
-          Закрыть
-        </button>
+        <div className="feedback-actions">
+          {!accepted && (
+            <button ref={submitButton} form={formId} type="submit" className="feedback-submit" aria-disabled={sending}>
+              {error?.retry ? "Повторить отправку" : "Отправить"}
+            </button>
+          )}
+          <button ref={closeButton} type="button" className="feedback-close" onClick={close}>
+            Закрыть
+          </button>
+        </div>
       </dialog>
     </>
   );
