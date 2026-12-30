@@ -48,6 +48,10 @@ func NewWithCatalog(dataDir, serviceToken string, verify publish.MissingVerifier
 		service.GET("/health", func(event *core.RequestEvent) error {
 			return event.NoContent(http.StatusNoContent)
 		})
+
+		operator := event.Router.Group("/api/internal/catalog-operator")
+		operator.Bind(apis.RequireSuperuserAuth())
+		operator.POST("/estimate", estimateOperation)
 		return event.Next()
 	})
 	return server
