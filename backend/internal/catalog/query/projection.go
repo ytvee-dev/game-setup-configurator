@@ -65,6 +65,22 @@ type Projection struct {
 
 var ErrVersionExists = errors.New("catalog version already exists")
 
+// MissingSKU returns the first published SKU and category absent from a candidate.
+// Compare the stored projections so older versions without a release ledger are covered.
+func MissingSKU(app core.App, previous, candidate string) (string, error) {
+	var sku string
+	err := app.DB().NewQuery("SELECT old.sku FROM " + collectionName + " AS old " +
+		"WHERE old.version = {:previous} AND NOT EXISTS (" +
+		"SELECT 1 FROM " + collectionName + " AS next " +
+		"WHERE next.version = {:candidate} AND next.sku = old.sku AND next.category = old.category" +
+		") ORDER BY old.sku LIMIT 1").
+		Bind(dbx.Params{"previous": previous, "candidate": candidate}).Row(&sku)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return sku, err
+}
+
 // StageVersion inserts a complete read projection for a new version. The caller
 // separately switches index.PublishedID to that version after validating the
 // import. Keep earlier projections for in-flight reads and rollback. When using

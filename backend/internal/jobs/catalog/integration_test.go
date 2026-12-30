@@ -49,7 +49,7 @@ func TestCoolingPublicationExposesVerifiedSpecs(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			server := openServer(t, "")
 			at := fixtureTime(t)
-			legacy := seedLegacy(t, server.PocketBase, at.Add(-time.Hour))
+			legacy := seedLegacyProduct(t, server.PocketBase, at.Add(-time.Hour), "sku-test", "cooling")
 			policy := fixturePolicy()
 			policy.Sections = map[string]string{"cooling": "cooling"}
 			policy.Profiles[0].Category = "cooling"
@@ -148,7 +148,7 @@ func TestCatalogPublicationRollbackAndReaderIsolation(t *testing.T) {
 	server := openServer(t, "")
 	at := fixtureTime(t)
 	policy := fixturePolicy()
-	legacy := seedLegacy(t, server.PocketBase, at.Add(-time.Hour))
+	legacy := seedLegacyProduct(t, server.PocketBase, at.Add(-time.Hour), "sku-test", "gpu")
 	if got := server.list(t, "old").Version; got != legacy {
 		t.Fatalf("upgrade baseline is %q, want %q", got, legacy)
 	}
@@ -200,17 +200,38 @@ func TestCatalogPublicationRollbackAndReaderIsolation(t *testing.T) {
 	if version == "" || prepare(at, policy) != version {
 		t.Fatal("prepared version is missing or unreliable on replay")
 	}
-	if got := server.list(t, "old"); got.Version != legacy || len(got.Items) != 1 || got.Items[0].SKU != "legacy-sku" {
+	if got := server.list(t, "old"); got.Version != legacy || len(got.Items) != 1 || got.Items[0].SKU != "sku-test" {
 		t.Fatalf("a staged catalog leaked to the public reader: %+v", got)
 	}
 	if got := server.request(t, http.MethodGet, "/api/collections/catalog_release_passports/records", nil, false).Code; got != http.StatusForbidden {
 		t.Fatalf("private passport API status %d", got)
 	}
+	projection, err := server.FindFirstRecordByData("catalog_product_projections", "version", version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for field, replacement := range map[string]string{"sku": "replacement-sku", "category": "cpu"} {
+		original := projection.GetString(field)
+		projection.Set(field, replacement)
+		if err := server.Save(projection); err != nil {
+			t.Fatal(err)
+		}
+		if err := publish.Activate(server, version); !errors.Is(err, publish.ErrIncompleteSnapshot) {
+			t.Fatalf("activation with changed %s returned %v", field, err)
+		}
+		if server.list(t, "old").Version != legacy {
+			t.Fatal("incomplete candidate changed the public pointer")
+		}
+		projection.Set(field, original)
+		if err := server.Save(projection); err != nil {
+			t.Fatal(err)
+		}
+	}
 	ledgerFailure := errors.New("test failure saving release metadata")
 	failed := server.OnRecordUpdate("catalog_releases").BindFunc(func(event *core.RecordEvent) error {
 		return ledgerFailure
 	})
-	err := publish.Activate(server, version)
+	err = publish.Activate(server, version)
 	server.OnRecordUpdate("catalog_releases").Unbind(failed)
 	if !errors.Is(err, ledgerFailure) || server.list(t, "old").Version != legacy {
 		t.Fatalf("failed activation changed the pointer: %v", err)
@@ -721,9 +742,14 @@ func fixtureTime(t *testing.T) time.Time {
 
 func seedLegacy(t *testing.T, server *pocketbase.PocketBase, at time.Time) string {
 	t.Helper()
+	return seedLegacyProduct(t, server, at, "legacy-sku", "gpu")
+}
+
+func seedLegacyProduct(t *testing.T, server *pocketbase.PocketBase, at time.Time, sku, category string) string {
+	t.Helper()
 	const version = "legacy"
 	if err := query.StageVersion(server, version, []query.Projection{{
-		SKU: "legacy-sku", Category: "gpu", Title: "Базовый срез", URL: "https://shop.kz/offer/legacy/", ObservedAt: at,
+		SKU: sku, Category: category, Title: "Базовый срез", URL: "https://shop.kz/offer/legacy/", ObservedAt: at,
 	}}); err != nil {
 		t.Fatal(err)
 	}

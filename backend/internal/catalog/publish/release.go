@@ -28,6 +28,7 @@ const (
 var (
 	ErrAwaitingManufacturer = errors.New("catalog is waiting for an assigned manufacturer check")
 	ErrEmptySnapshot        = errors.New("catalog has no admitted offers")
+	ErrIncompleteSnapshot   = errors.New("catalog candidate would lose a published SKU")
 	ErrPublicationChanged   = errors.New("catalog publication changed")
 )
 
@@ -424,6 +425,15 @@ func Activate(app core.App, version string) error {
 		}
 		if snapshot.Version != version || !sameSnapshot(current, previous) {
 			return ErrPublicationChanged
+		}
+		if previous != nil {
+			missingSKU, err := query.MissingSKU(tx, previous.Version, version)
+			if err != nil {
+				return err
+			}
+			if missingSKU != "" {
+				return fmt.Errorf("%w: %q", ErrIncompleteSnapshot, missingSKU)
+			}
 		}
 		if err := savePointer(tx, snapshot); err != nil {
 			return err
