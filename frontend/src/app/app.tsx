@@ -157,6 +157,10 @@ function ConsultationRoutes({ session, cities, catalogFailed }: { session: Consu
           consultation={consultation}
           draft={draft}
           onDraftChange={(text) => setChatDraft({ sessionId: consultation.sessionId, text })}
+          onRestoreDraft={(text) => setChatDraft((current) =>
+            current?.sessionId === consultation.sessionId && current.text !== ""
+              ? current
+              : { sessionId: consultation.sessionId, text })}
           temporary={storage === "temporary"}
         />
       )}

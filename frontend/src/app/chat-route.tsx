@@ -14,6 +14,7 @@ type ChatRouteProps = {
   consultation: Consultation;
   draft: string;
   onDraftChange: (draft: string) => void;
+  onRestoreDraft: (draft: string) => void;
   temporary: boolean;
 };
 
@@ -80,7 +81,7 @@ function Offer({ proposal, firstTotal, disabled, apply }: {
   );
 }
 
-export function ChatRoute({ session, consultation, draft, onDraftChange, temporary }: ChatRouteProps) {
+export function ChatRoute({ session, consultation, draft, onDraftChange, onRestoreDraft, temporary }: ChatRouteProps) {
   const composer = useRef<HTMLTextAreaElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const pending = useRef<AbortController | null>(null);
@@ -206,12 +207,16 @@ export function ChatRoute({ session, consultation, draft, onDraftChange, tempora
             <div className="chat-message">
               <p>Предложение устарело. Отправьте запрос заново для свежего подбора.</p>
               {previousRequest?.role === "user" && previousRequest.content.trim() && (
-                <button type="button" className="chat-apply chat-retry" disabled={busy}
-                  onClick={() => {
-                    if (pending.current || applying.current) return;
-                    onDraftChange(previousRequest.content);
-                    composer.current?.focus();
-                  }}>Вернуть запрос в поле</button>
+                <>
+                  {draft !== "" && <p id="chat-retry-draft">Чтобы вернуть прошлый запрос, сначала очистите поле сообщения.</p>}
+                  <button type="button" className="chat-apply chat-retry" disabled={busy || draft !== ""}
+                    aria-describedby={draft !== "" ? "chat-retry-draft" : undefined}
+                    onClick={() => {
+                      if (pending.current || applying.current || draft !== "" || composer.current?.value !== "") return;
+                      onRestoreDraft(previousRequest.content);
+                      composer.current?.focus();
+                    }}>Вернуть запрос в поле</button>
+                </>
               )}
             </div>
           )}
