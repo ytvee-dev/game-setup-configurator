@@ -15,6 +15,41 @@ import (
 	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/import/protocol"
 )
 
+func TestEstimateActivationRequiresCurrentPublishedVersion(t *testing.T) {
+	server := openServer(t, "")
+	at := fixtureTime(t)
+	active := seedLegacy(t, server.PocketBase, at)
+	collection, err := server.FindCollectionByNameOrId("catalog_releases")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range []struct {
+		version string
+		state   string
+		want    error
+	}{
+		{active, "published", nil},
+		{"superseded-estimate", "published", publish.ErrPublicationChanged},
+		{"rolled-back-estimate", "rolled_back", publish.ErrPublicationChanged},
+	} {
+		row := core.NewRecord(collection)
+		row.Set("version", entry.version)
+		row.Set("retailerRun", store.RetailerAuditPrefix+entry.version)
+		row.Set("digest", entry.version)
+		row.Set("state", entry.state)
+		row.Set("snapshot", map[string]any{"version": entry.version, "observedAt": at})
+		if err := server.Save(row); err != nil {
+			t.Fatal(err)
+		}
+		if got := publish.ActivateEstimateRefresh(server, entry.version, at); !errors.Is(got, entry.want) {
+			t.Fatalf("%s: got %v, want %v", entry.version, got, entry.want)
+		}
+		if got := server.list(t, "old").Version; got != active {
+			t.Fatalf("replay changed active version from %q to %q", active, got)
+		}
+	}
+}
+
 func TestEstimateRefreshRejectsWrongBaseAndMissingPassport(t *testing.T) {
 	server := openServer(t, "")
 	at := fixtureTime(t)

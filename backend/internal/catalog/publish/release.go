@@ -407,11 +407,21 @@ func activate(app core.App, version string, estimate bool, now time.Time) error 
 		if err != nil {
 			return err
 		}
-		if release.GetString("state") != prepared {
-			return nil
-		}
 		run := release.GetString("retailerRun")
 		if estimate != strings.HasPrefix(run, store.RetailerAuditPrefix) {
+			return ErrPublicationChanged
+		}
+		if state := release.GetString("state"); state != prepared {
+			if !estimate {
+				return nil
+			}
+			current, err := currentSnapshot(tx)
+			if err != nil {
+				return err
+			}
+			if state == published && current != nil && current.Version == version {
+				return nil
+			}
 			return ErrPublicationChanged
 		}
 		if estimate {
