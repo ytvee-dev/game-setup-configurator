@@ -6,6 +6,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -32,6 +33,14 @@ func ClaimJob(event *core.RequestEvent) error {
 }
 
 func AcceptBatch(event *core.RequestEvent) error {
+	return acceptBatch(event, false)
+}
+
+func StageRetailerAudit(event *core.RequestEvent) error {
+	return acceptBatch(event, true)
+}
+
+func acceptBatch(event *core.RequestEvent, audit bool) error {
 	var request batchRequest
 	if _, err := decodeRequest(event, &request); err != nil {
 		return invalidRequest(event, err)
@@ -52,11 +61,45 @@ func AcceptBatch(event *core.RequestEvent) error {
 		return invalidRequest(event, err)
 	}
 
-	accepted, err := store.AcceptBatch(event.App, batch)
+	var accepted int
+	if audit {
+		accepted, err = stageRetailerAudit(event.App, prepared, batch)
+	} else {
+		accepted, err = store.AcceptBatch(event.App, batch)
+	}
 	if err != nil {
 		return respondStoreError(event, err)
 	}
 	return event.JSON(http.StatusOK, batchResponse{RunID: batch.RunID, BatchID: batch.BatchID, Accepted: accepted})
+}
+
+func stageRetailerAudit(app core.App, prepared packet, batch store.Batch) (int, error) {
+	incomplete, err := readErrors(batch.Errors)
+	if err != nil || incomplete {
+		return 0, store.ErrIncomplete
+	}
+	skus := make(map[string]bool)
+	var sections []string
+	for i, raw := range prepared.Records {
+		var record sourceRecord
+		if err := json.Unmarshal(raw, &record); err != nil || skus[batch.Records[i].SKU] {
+			return 0, store.ErrJobConflict
+		}
+		skus[batch.Records[i].SKU] = true
+		sections = append(sections, record.Category)
+	}
+	slices.Sort(sections)
+	payload, err := json.Marshal(struct {
+		store.JobRef
+		Complete bool `json:"complete"`
+		Count    int  `json:"count"`
+	}{JobRef: batch.JobRef, Complete: true, Count: len(batch.Records)})
+	if err != nil {
+		return 0, err
+	}
+	return store.StageRetailerAudit(app, batch, slices.Compact(sections), store.FinishReport{
+		JobRef: batch.JobRef, Complete: true, Count: len(batch.Records), Payload: payload,
+	})
 }
 
 func FinishJob(event *core.RequestEvent) error {
