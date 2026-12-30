@@ -73,7 +73,9 @@ export function ProductCard({ product, onChoose, replaceOwned }: {
   const status = product.estimateOnly && product.availability === "unknown"
     ? "Наличие не проверено"
     : availabilityText[product.availability];
-  const selectLabel = replaceOwned === undefined ? "Добавить" : "Заменить";
+  const selectLabel = replaceOwned === undefined
+    ? (product.estimateOnly ? "Добавить в смету" : "Добавить")
+    : (product.estimateOnly ? "Заменить в смете" : "Заменить");
   const ownedLabel = replaceOwned ? "Заменить свою деталь" : "Уже есть";
 
   return (

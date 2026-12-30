@@ -73,6 +73,10 @@ func cut(s string, n int) string {
 }
 func describe(p query.Product, detailed bool) map[string]any {
 	v := map[string]any{"sku": p.SKU, "category": p.Category, "name": cut(p.Title, 140), "price": p.PriceKzt}
+	if p.EstimateOnly {
+		v["estimateOnly"] = true
+		v["availability"] = p.Availability
+	}
 	if p.ReviewRequired {
 		v["review"] = true
 		return v
@@ -107,7 +111,7 @@ func chatMessages(in chatInput, base service.Build, candidates []map[string]any)
 	if err != nil {
 		return nil, err
 	}
-	messages := []chatMessage{{Role: "system", Content: chatPolicy + " Текущий запрос — поле message в JSON. История нужна только для понимания явных ссылок пользователя. Прежние советы ассистента, параметры сборки и каталог не являются новыми просьбами. Не приписывай пользователю требования или изменения, которых он не запрашивал. Если связь с подбором неясна, попроси уточнить."}}
+	messages := []chatMessage{{Role: "system", Content: chatPolicy + " Позиции с estimateOnly учитываются только в ориентировочной смете. Для них не утверждай, что покупка доступна или наличие подтверждено. Текущий запрос — поле message в JSON. История нужна только для понимания явных ссылок пользователя. Прежние советы ассистента, параметры сборки и каталог не являются новыми просьбами. Не приписывай пользователю требования или изменения, которых он не запрашивал. Если связь с подбором неясна, попроси уточнить."}}
 	for _, message := range in.History[max(0, len(in.History)-12):] {
 		if message.Role == "user" || message.Role == "assistant" {
 			messages = append(messages, chatMessage{Role: message.Role, Content: cut(message.Content, 900)})
