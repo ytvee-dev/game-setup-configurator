@@ -73,6 +73,10 @@ func cut(s string, n int) string {
 }
 func describe(p query.Product, detailed bool) map[string]any {
 	v := map[string]any{"sku": p.SKU, "category": p.Category, "name": cut(p.Title, 140), "price": p.PriceKzt}
+	if p.EstimateOnly {
+		v["estimateOnly"] = true
+		v["availability"] = p.Availability
+	}
 	if p.ReviewRequired {
 		v["review"] = true
 		return v

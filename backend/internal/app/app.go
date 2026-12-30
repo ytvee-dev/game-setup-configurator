@@ -44,6 +44,7 @@ func NewWithCatalog(dataDir, serviceToken string, verify publish.MissingVerifier
 		service.POST("/claimJob", protocol.ClaimJob)
 		service.POST("/acceptBatch", protocol.AcceptBatch)
 		service.POST("/finishJob", protocol.FinishJob)
+		service.POST("/stageRetailerAudit", protocol.StageRetailerAudit)
 		service.GET("/health", func(event *core.RequestEvent) error {
 			return event.NoContent(http.StatusNoContent)
 		})
