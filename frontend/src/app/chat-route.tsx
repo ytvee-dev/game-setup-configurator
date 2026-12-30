@@ -10,8 +10,6 @@ import type { Consultation } from "../session/types";
 import "./chat.css";
 
 type ChatRouteProps = {
-  fresh: boolean;
-  onFirstAnswer: () => void;
   session: ConsultationSession;
   consultation: Consultation;
   draft: string;
@@ -74,7 +72,7 @@ function Offer({ proposal, firstTotal, disabled, apply }: {
   );
 }
 
-export function ChatRoute({ fresh, onFirstAnswer, session, consultation, draft, onDraftChange, temporary }: ChatRouteProps) {
+export function ChatRoute({ session, consultation, draft, onDraftChange, temporary }: ChatRouteProps) {
   const composer = useRef<HTMLTextAreaElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const pending = useRef<AbortController | null>(null);
@@ -84,7 +82,7 @@ export function ChatRoute({ fresh, onFirstAnswer, session, consultation, draft, 
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [applied, setApplied] = useState(false);
-  const entries = messages(fresh ? null : consultation.history);
+  const entries = messages(consultation.history);
   const busy = checking || !!sending;
 
   useEffect(() => () => {
@@ -122,11 +120,10 @@ export function ChatRoute({ fresh, onFirstAnswer, session, consultation, draft, 
         ).join("")).slice(0, 900),
       }));
       const result = await runChatTurn(session, { message, history, summary: null },
-        { signal: controller.signal, onProgress: setProgress, fresh });
+        { signal: controller.signal, onProgress: setProgress });
       if (controller.signal.aborted) return;
       if (result.type === "final") {
         onDraftChange("");
-        if (fresh) onFirstAnswer();
       }
       else if (result.type === "error") setError(result.error.message);
       else setError("Сборка изменилась. Отправьте запрос ещё раз.");

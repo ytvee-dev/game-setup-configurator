@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
-import { ConsultationSession, pilotCity } from "../session/session";
+import { loadCatalogIndex, type CatalogCity } from "../api/catalog-index";
+import { ConsultationSession } from "../session/session";
 import { ChatRoute } from "./chat-route";
 import { ConfiguratorRoute } from "./configurator-route";
 import { Header } from "./header/header";
@@ -19,19 +20,35 @@ export function App() {
 function ConsultationApp() {
   const [session, setSession] = useState<ConsultationSession>();
 
+  const [cities, setCities] = useState<CatalogCity[]>([]);
+  const [catalogFailed, setCatalogFailed] = useState(false);
+
   useEffect(() => {
+    const request = new AbortController();
     let mounted = true;
     let openedSession: ConsultationSession | undefined;
-    void ConsultationSession.open().then((opened) => {
+    async function open() {
+      let publishedCities: CatalogCity[] = [];
+      try {
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(8000)]);
+        publishedCities = (await loadCatalogIndex(signal)).cities;
+      } catch {
+        if (!mounted) return;
+        setCatalogFailed(true);
+      }
+      const opened = await ConsultationSession.open(publishedCities.map(({ id }) => id));
       if (!mounted) {
         opened.close();
         return;
       }
       openedSession = opened;
+      setCities(publishedCities);
       setSession(opened);
-    });
+    }
+    void open();
     return () => {
       mounted = false;
+      request.abort();
       openedSession?.close();
     };
   }, []);
@@ -44,14 +61,13 @@ function ConsultationApp() {
     );
   }
 
-  return <ConsultationRoutes session={session} />;
+  return <ConsultationRoutes session={session} cities={cities} catalogFailed={catalogFailed} />;
 }
 
-function ConsultationRoutes({ session }: { session: ConsultationSession }) {
+function ConsultationRoutes({ session, cities, catalogFailed }: { session: ConsultationSession; cities: CatalogCity[]; catalogFailed: boolean }) {
   const { consultation, storage } = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [configurator, setConfigurator] = useState(isConfigurator);
-  // Keep the previous conversation recoverable until the first new answer is saved.
-  const [newChat, setNewChat] = useState(0);
+  const [resetting, setResetting] = useState(false);
   const [chatDraft, setChatDraft] = useState<{ sessionId: string; text: string }>();
   const shell = useRef<HTMLDivElement>(null);
   const focusRoute = useRef(false);
@@ -118,11 +134,12 @@ function ConsultationRoutes({ session }: { session: ConsultationSession }) {
     >
       <Header
         currentPage={configurator ? "configurator" : "chat"}
-        location={pilotCity.name}
-        canReset={draft.length > 0 || (!newChat && !!consultation.history)}
+        location={cities.find(({ id }) => id === consultation.cityId)?.name ?? "Казахстан"}
+        canReset={!resetting && (draft.length > 0 || consultation.revision > 0 || !!consultation.history)}
         onReset={() => {
           setChatDraft(undefined);
-          setNewChat((generation) => generation + 1);
+          setResetting(true);
+          void session.reset().finally(() => setResetting(false));
         }}
       />
       {storage === "temporary" && (
@@ -130,13 +147,12 @@ function ConsultationRoutes({ session }: { session: ConsultationSession }) {
           Временная консультация. Данные сохраняются только до закрытия или обновления вкладки.
         </p>
       )}
-      {configurator ? (
+      {catalogFailed && <p className="session-notice" role="status">Каталог недоступен. <button type="button" onClick={() => window.location.reload()}>Повторить</button></p>}
+      {resetting ? <p role="status">Сбрасываем консультацию</p> : configurator ? (
         <ConfiguratorRoute consultation={consultation} session={session} />
       ) : (
         <ChatRoute
-          key={consultation.sessionId + ":" + newChat}
-          fresh={newChat > 0}
-          onFirstAnswer={() => setNewChat(0)}
+          key={consultation.sessionId}
           session={session}
           consultation={consultation}
           draft={draft}

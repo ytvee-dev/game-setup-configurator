@@ -39,7 +39,6 @@ function isCatalogIndex(value: unknown): value is CatalogIndex {
     value.categories.every(isNonEmptyString) &&
     "cities" in value &&
     Array.isArray(value.cities) &&
-    value.cities.length > 0 &&
     value.cities.every(isCity) &&
     new Set(value.cities.map((city) => city.id)).size === value.cities.length
   );

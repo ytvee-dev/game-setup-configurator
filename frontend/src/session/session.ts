@@ -20,12 +20,12 @@ interface RequestOptions {
   readonly catalogVersion?: string;
 }
 
-export const pilotCity = { id: "ast", name: "Астана" } as const;
-
-function normalizePilotCity(current: Consultation): Consultation {
-  if (current.cityId === pilotCity.id) return current;
-  // Invalidate old city-specific prices and offers, keeping the user's parts and chat.
-  return { ...current, cityId: pilotCity.id, catalogVersion: null, revision: current.revision + 1 };
+function normalizeCity(current: Consultation, cityIds: readonly string[]): Consultation {
+  const cityId = current.cityId !== null && cityIds.includes(current.cityId)
+    ? current.cityId
+    : cityIds.length === 1 ? (cityIds[0] ?? null) : null;
+  if (current.cityId === cityId) return current;
+  return { ...current, cityId, catalogVersion: null, revision: current.revision + 1 };
 }
 
 function newConsultation(): Consultation {
@@ -33,7 +33,7 @@ function newConsultation(): Consultation {
     sessionId: createUuid(),
     revision: 0,
     catalogVersion: null,
-    cityId: pilotCity.id,
+    cityId: null,
     needs: {
       goal: null,
       budgetKzt: null,
@@ -66,7 +66,7 @@ export class ConsultationSession {
   private readonly pending = new Map<string, PendingRequest>();
   private readonly listeners = new Set<() => void>();
 
-  private constructor(consultation: Consultation, private database?: IDBDatabase) {
+  private constructor(consultation: Consultation, private readonly cityIds: readonly string[], private database?: IDBDatabase) {
     this.snapshot = { consultation, storage: database ? "persistent" : "temporary" };
     if (database && typeof BroadcastChannel === "function") {
       try {
@@ -80,19 +80,20 @@ export class ConsultationSession {
     document.addEventListener("visibilitychange", this.onVisibilityChange);
   }
 
-  static async open() {
-    const initial = newConsultation();
+  static async open(cityIds: readonly string[] = []) {
+    const normalize = (current: Consultation) => normalizeCity(current, cityIds);
+    const initial = { ...newConsultation(), cityId: cityIds.length === 1 ? (cityIds[0] ?? null) : null };
     let read = initial;
     let database: IDBDatabase | undefined;
     try {
       database = await openDatabase(window.indexedDB);
-      const { consultation } = await updateDatabase(database, initial, normalizePilotCity, (saved) => {
+      const { consultation } = await updateDatabase(database, initial, normalize, (saved) => {
         read = saved;
       });
-      return new ConsultationSession(consultation, database);
+      return new ConsultationSession(consultation, cityIds, database);
     } catch {
       database?.close();
-      return new ConsultationSession(normalizePilotCity(read));
+      return new ConsultationSession(normalize(read), cityIds);
     }
   }
 
@@ -172,10 +173,10 @@ export class ConsultationSession {
   }
 
   reset() {
-    return this.enqueue(() => this.update(newConsultation));
+    return this.enqueue(() => this.update(() => ({ ...newConsultation(), cityId: this.cityIds.length === 1 ? (this.cityIds[0] ?? null) : null })));
   }
 
-  refresh = () => this.enqueue(() => this.update(normalizePilotCity));
+  refresh = () => this.enqueue(() => this.update((current) => normalizeCity(current, this.cityIds)));
 
   close() {
     this.closed = true;

@@ -8,7 +8,6 @@ type ChatTurnResult =
 
 type ChatTurnOptions = {
   readonly signal: AbortSignal;
-  readonly fresh?: boolean;
   readonly onProgress?: (text: string) => void;
 };
 
@@ -21,13 +20,13 @@ const interrupted = {
 export async function runChatTurn(
   session: ConsultationSession,
   input: ChatInput,
-  { signal, onProgress, fresh }: ChatTurnOptions,
+  { signal, onProgress }: ChatTurnOptions,
 ): Promise<ChatTurnResult> {
   if (signal.aborted) return { type: "discarded" };
   await session.refresh();
   if (signal.aborted) return { type: "discarded" };
 
-  const history = fresh ? null : session.getSnapshot().consultation.history;
+  const history = session.getSnapshot().consultation.history;
   const { context, signal: requestSignal } = session.begin("change");
   const cancel = () => session.cancel(context.requestId);
   signal.addEventListener("abort", cancel, { once: true });
