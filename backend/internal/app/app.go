@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/pocketbase/pocketbase"
+	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/plugins/migratecmd"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/catalog/publish"
 	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/httpapi/catalog"
 	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/httpapi/configurator"
+	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/httpapi/feedback"
 	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/import/protocol"
 	catalogjobs "github.com/ytvee-dev/gaming-setup-configurator-backend/internal/jobs/catalog"
 	_ "github.com/ytvee-dev/gaming-setup-configurator-backend/migrations/catalog"
@@ -35,6 +37,7 @@ func NewWithCatalog(dataDir, serviceToken string, verify publish.MissingVerifier
 		pilot.POST("/configurator", manual.Configure)
 		pilot.POST("/preview", manual.Preview)
 		pilot.POST("/chat", configurator.Chat(server.DataDir()))
+		pilot.POST("/feedback", feedback.Post).Unbind(apis.DefaultActivityLoggerMiddlewareId)
 
 		service := event.Router.Group("/api/internal")
 		service.BindFunc(requireServiceToken(serviceToken))

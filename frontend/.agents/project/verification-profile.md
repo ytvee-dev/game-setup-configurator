@@ -19,7 +19,7 @@
 ## Применимые проверки
 
 - [GSC-01](https://github.com/ytvee-dev/game-setup-configurator/wiki/03-requirements-technical-specification#gsc-01) и [GSC-L01](https://github.com/ytvee-dev/game-setup-configurator/wiki/03-requirements-technical-specification#gsc-l01): открыть экран чата, проверить ввод черновика и отключённую отправку. Серверный маршрут чата проверяется отдельно.
-- [GSC-L03](https://github.com/ytvee-dev/game-setup-configurator/wiki/03-requirements-technical-specification#gsc-l03): проверить доступность формы обратной связи в общей шапке. На сервере отсутствует маршрут отправки обратной связи. Успешная отправка с подменённым API подтверждает только работу на фикстуре.
+- [GSC-L03](https://github.com/ytvee-dev/game-setup-configurator/wiki/03-requirements-technical-specification#gsc-l03) и [№28](https://github.com/ytvee-dev/game-setup-configurator/issues/28): проверить форму в общей шапке обеих страниц, сохранение через `POST /api/pilot/feedback` в отдельную PocketBase и повтор с сохранённым вводом. Сценарий и доказательства описаны в [спецификации 011](../../../specs/011-feedback/spec.md).
 - Для ручного конфигуратора использовать опубликованный тестовый срез и [актуальные критерии](https://github.com/ytvee-dev/game-setup-configurator/wiki/03-requirements-technical-specification#сквозная-приёмка). Фиксировать SHA, команды, наблюдения и ограничения по [Spec Kit](../../../specs/README.md).
 
 ## Исторические прогоны

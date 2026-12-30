@@ -59,11 +59,22 @@ export function Feedback() {
       return;
     }
 
+    if (Array.from(comment).length > 1000) {
+      setError({ message: "Сократите комментарий до 1000 символов." });
+      form.querySelector("textarea")?.focus();
+      return;
+    }
+
     const body: FeedbackBody = { type };
     if (type === "rating" && (rating === "helpful" || rating === "not_helpful")) body.rating = rating;
     if (comment) body.comment = comment;
     for (const name of ["sku", "ruleId", "answerId"] as const) {
       const value = String(fields.get(name) ?? "").trim();
+      if (Array.from(value).length > 128) {
+        setError({ message: "Сократите идентификатор до 128 символов." });
+        form.querySelector<HTMLInputElement>(`[name="${name}"]`)?.focus();
+        return;
+      }
       if (value) body[name] = value;
     }
 
@@ -89,8 +100,11 @@ export function Feedback() {
       if (dialog.current?.open) closeButton.current?.focus();
     } else if (result.status === "invalid") {
       setError({ message: result.message });
+    } else if (result.status === "conflict") {
+      attempts.current.delete(payload);
+      setError({ message: result.message, retry: true });
     } else {
-      setError({ message: "Не удалось подтвердить отправку. Повторите попытку.", retry: true });
+      setError({ message: result.message ?? "Не удалось подтвердить отправку. Повторите попытку.", retry: true });
     }
   }
 
@@ -137,8 +151,9 @@ export function Feedback() {
             )}
             <label>
               {type === "rating" ? "Комментарий (необязательно)" : "Описание ошибки (обязательно)"}
-              <textarea name="comment" rows={3} required={type !== "rating"} />
+              <textarea name="comment" rows={3} required={type !== "rating"} aria-describedby={`${formId}-privacy`} />
             </label>
+            <small id={`${formId}-privacy`}>Не указывайте контакты, личные данные или переписку.</small>
             <Accordion className="feedback-context" title="Добавить идентификаторы (необязательно)">
               <label>SKU товара<input name="sku" /></label>
               <label>ID правила<input name="ruleId" /></label>
