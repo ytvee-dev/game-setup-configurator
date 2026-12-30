@@ -1,6 +1,7 @@
 package feedback
 
 import (
+	"database/sql"
 	"fmt"
 	"github.com/pocketbase/pocketbase"
 	"github.com/pocketbase/pocketbase/apis"
@@ -13,7 +14,7 @@ import (
 )
 
 func TestFeedbackLifecycle(t *testing.T) {
-	s, err := openStore(t.TempDir(), t.TempDir(), "synthetic-owner", calendar{})
+	s, err := openStore(t.TempDir(), t.TempDir(), t.TempDir(), "synthetic-owner", calendar{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,8 +50,8 @@ func TestFeedbackLifecycle(t *testing.T) {
 	}
 
 	closed := now.Add(24 * time.Hour)
-	for _, table := range []string{"main", "reserve"} {
-		if _, err := s.db.Exec("UPDATE "+table+".tickets SET closed=? WHERE id=?", closed.UnixMilli(), id); err != nil {
+	for _, table := range []string{"main.tickets", "reserve.tickets", "evidence.lifecycle"} {
+		if _, err := s.db.Exec("UPDATE "+table+" SET closed=? WHERE id=?", closed.UnixMilli(), id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -109,7 +110,7 @@ func TestFeedbackCalendarCoverage(t *testing.T) {
 
 func TestFeedbackOwnerRoutes(t *testing.T) {
 	const token = "synthetic-owner"
-	s, err := openStore(t.TempDir(), t.TempDir(), token, calendar{})
+	s, err := openStore(t.TempDir(), t.TempDir(), t.TempDir(), token, calendar{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,5 +151,86 @@ func TestFeedbackOwnerRoutes(t *testing.T) {
 	var live, copy int64
 	if err := s.db.QueryRow("SELECT main.tickets.closed,reserve.tickets.closed FROM main.tickets JOIN reserve.tickets USING(id)").Scan(&live, &copy); err != nil || live <= 0 || live != copy {
 		t.Fatalf("closure not replicated: %d %d %v", live, copy, err)
+	}
+}
+
+func TestFeedbackRejectsPreCloseCopy(t *testing.T) {
+	s, err := openStore(t.TempDir(), t.TempDir(), t.TempDir(), "synthetic-owner", calendar{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+	now := time.Now()
+	id, problem := s.save(submission{RequestID: "old-copy", Type: "rating", Rating: "helpful"}, now)
+	if problem != nil {
+		t.Fatal(problem)
+	}
+	if _, err := s.db.Exec("UPDATE evidence.lifecycle SET closed=? WHERE id=?", now.UnixMilli(), id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec("DELETE FROM main.tickets WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.restore(now.Add(keepClosed)); err == nil {
+		t.Fatal("pre-close backup accepted without evidence")
+	}
+	if _, err := s.db.Exec("DELETE FROM evidence.lifecycle WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.restore(now.Add(time.Hour)); err == nil {
+		t.Fatal("backup accepted with missing evidence")
+	}
+	var count int
+	if err := s.db.QueryRow("SELECT count(*) FROM main.tickets WHERE id=?", id).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("rejected restore changed live records: count=%d err=%v", count, err)
+	}
+}
+
+func TestFeedbackDisabledMaintenance(t *testing.T) {
+	live, backup, evidence := t.TempDir(), t.TempDir(), t.TempDir()
+	liveFile := filepath.Join(live, "feedback.sqlite")
+	backupFile := filepath.Join(backup, "feedback-copy.sqlite")
+	if err := cleanExisting(liveFile, "", false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(liveFile); !os.IsNotExist(err) {
+		t.Fatalf("uninitialized maintenance created a file: %v", err)
+	}
+	s, err := openStore(live, backup, evidence, "synthetic-owner", calendar{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+	now := time.Now()
+	id, problem := s.save(submission{RequestID: "disabled-fixture", Type: "rating", Rating: "helpful"}, now)
+	if problem != nil {
+		t.Fatal(problem)
+	}
+	for _, table := range []string{"main.tickets", "reserve.tickets", "evidence.lifecycle"} {
+		if _, err := s.db.Exec("UPDATE "+table+" SET closed=? WHERE id=?", now.UnixMilli(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range []struct {
+		path string
+		copy bool
+		at   time.Time
+	}{{liveFile, false, now.Add(keepClosed)}, {backupFile, true, now.Add(keepCopy)}} {
+		if err := purgeExisting(entry.path, "", entry.copy, entry.at); err != nil {
+			t.Fatal(err)
+		}
+		db, err := sql.Open("sqlite", sqliteURI(entry.path, "ro"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var count int
+		err = db.QueryRow("SELECT count(*) FROM tickets").Scan(&count)
+		db.Close()
+		if err != nil || count != 0 {
+			t.Fatalf("maintenance retained expired data: %d %v", count, err)
+		}
 	}
 }
