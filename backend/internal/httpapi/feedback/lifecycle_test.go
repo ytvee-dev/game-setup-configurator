@@ -234,3 +234,73 @@ func TestFeedbackDisabledMaintenance(t *testing.T) {
 		}
 	}
 }
+
+func TestFeedbackDisabledEvidenceRetention(t *testing.T) {
+	live, backup, evidence := t.TempDir(), t.TempDir(), t.TempDir()
+	s, err := openStore(live, backup, evidence, "synthetic-owner", calendar{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+	now := time.Now().Truncate(time.Millisecond)
+	id, problem := s.save(submission{RequestID: "expiry", Type: "rating", Rating: "helpful"}, now)
+	if problem != nil {
+		t.Fatal(problem)
+	}
+	for _, table := range []string{"main.tickets", "reserve.tickets", "evidence.lifecycle"} {
+		if _, err := s.db.Exec("UPDATE "+table+" SET closed=? WHERE id=?", now.UnixMilli(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := now.Add(keepCopy)
+	freshID, problem := s.save(submission{RequestID: "fresh", Type: "rating", Rating: "helpful"}, at.Add(-time.Hour))
+	if problem != nil {
+		t.Fatal(problem)
+	}
+	paths := maintenancePaths{filepath.Join(live, "feedback.sqlite"), filepath.Join(backup, "feedback-copy.sqlite"), filepath.Join(evidence, "feedback-evidence.sqlite")}
+	// Windows fixtures do not expose Unix permissions. Route each database operation
+	// through the already-open connection and retain the production SQL and ordering.
+	clean := func(at time.Time) error {
+		return paths.cleanWith(at, func(path string, fn func(*sql.DB) error) error {
+			db, err := sql.Open("sqlite", sqliteURI(path, "rw"))
+			if err != nil {
+				return err
+			}
+			defer db.Close()
+			db.SetMaxOpenConns(1)
+			return fn(db)
+		})
+	}
+	assertEvidence := func(want int) {
+		t.Helper()
+		var count int
+		if err := s.db.QueryRow("SELECT count(*) FROM evidence.lifecycle WHERE id=?", id).Scan(&count); err != nil || count != want {
+			t.Fatalf("evidence count=%d want=%d err=%v", count, want, err)
+		}
+	}
+	if err := clean(at.Add(-time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	assertEvidence(1)
+	if err := clean(at); err != nil {
+		t.Fatal(err)
+	}
+	assertEvidence(0)
+	if _, err := s.db.Exec("DELETE FROM main.tickets WHERE id=?", freshID); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := s.restore(at); err != nil || count != 1 {
+		t.Fatalf("fresh copy restore: %d %v", count, err)
+	}
+	// Simulate replay of an old snapshot with an apparently fresh copy date.
+	if _, err := s.db.Exec("INSERT INTO reserve.tickets VALUES (?,?,?,?,?,NULL)", id, "expiry", "fixture", []byte("{}"), at.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.restore(at); err == nil {
+		t.Fatal("old data restored without evidence")
+	}
+	var count int
+	if err := s.db.QueryRow("SELECT count(*) FROM main.tickets WHERE id=?", id).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("old live records: %d %v", count, err)
+	}
+}
