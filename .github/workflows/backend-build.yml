@@ -4,6 +4,9 @@ on:
   pull_request:
     paths: ['backend/**', 'deploy/backend/**', 'deploy/build.sh', '.github/workflows/backend-build.yml']
   workflow_call:
+    outputs:
+      image_id:
+        value: ${{ jobs.build.outputs.image_id }}
   workflow_dispatch:
 
 permissions:
@@ -11,9 +14,16 @@ permissions:
 
 jobs:
   build:
+    name: Backend image
     runs-on: ubuntu-24.04
+    outputs:
+      image_id: ${{ steps.build.outputs.image_id }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: bash deploy/build.sh backend "$GITHUB_SHA"
+      - id: build
+        run: |
+          bash deploy/build.sh backend "$GITHUB_SHA"
+          image=$(bash deploy/build.sh backend "$GITHUB_SHA" --image-name)
+          printf 'image_id=%s\n' "$(docker image inspect --format '{{.Id}}' "$image")" >> "$GITHUB_OUTPUT"

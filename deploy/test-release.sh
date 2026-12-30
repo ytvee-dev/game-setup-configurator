@@ -14,7 +14,7 @@ cat > origin/deploy/build.sh <<'EOF'
 set -euo pipefail
 if [[ $3 == --image-name ]]; then
     git show "$2:$1"
-else
+elif [[ $(git show "$2:$1") != "$(cat "$FIXTURE/$1")" ]]; then
     printf 'build %s\n' "$1" >> "$FIXTURE/events"
 fi
 EOF
@@ -34,14 +34,37 @@ cat > bin/docker <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ $1 == inspect ]]; then
-    cat "$FIXTURE/$4"
+    image=$(cat "$FIXTURE/$4")
+    printf '%s id-%s\n' "$image" "$image"
+    exit
+fi
+if [[ $1 == image ]]; then
+    printf 'id-%s\n' "$5"
     exit
 fi
 shift 5
 service=${!#}
 case "$1" in
     ps) echo "$service" ;;
-    exec) [[ ${FAIL_PROBE:-} != "$service" ]] ;;
+    exec)
+        [[ ${FAIL_PROBE:-} != "$service" ]]
+        case "$service" in
+            */api/pilot/catalog)
+                version=fixture
+                if [[ ${CATALOG_LOSS:-} == yes && $(cat "$FIXTURE/backend") == new-backend ]]; then
+                    version=lost
+                fi
+                printf '{"catalogVersion":"%s","observedAt":"2026-01-01","categories":["gpu"],"cities":[]}\n' "$version"
+                ;;
+            */api/pilot/catalog\?*)
+                version=fixture
+                if [[ ${CATALOG_LOSS:-} == yes && $(cat "$FIXTURE/backend") == new-backend ]]; then
+                    version=lost
+                fi
+                printf '{"catalogVersion":"%s","observedAt":"2026-01-01","items":[{"sku":"A","category":"gpu","title":"GPU","url":"https://example.invalid","availability":"unknown","observedAt":"2026-01-01","selectable":false,"canMarkOwned":true,"images":[],"cities":[],"manufacturerCode":null,"priceKzt":null,"reason":null}],"nextCursor":null}\n' "$version"
+                ;;
+        esac
+        ;;
     run)
         echo backup >> "$FIXTURE/events"
         if flock -n "$FIXTURE/.deploy.lock" true; then
@@ -68,14 +91,17 @@ chmod +x bin/docker
 export PATH="$work/bin:$PATH" FIXTURE="$work/runtime"
 
 reset_runtime() {
-    rm -f runtime/.actions-update runtime/.actions-release runtime/.actions-previous
+    rm -f runtime/.actions-update runtime/.actions-previous runtime/.actions-migration-approval
+    printf '%s\n' "$stale" old-backend old-frontend id-old-backend id-old-frontend > runtime/.actions-release
     printf 'old-backend\n' > runtime/backend
     printf 'old-frontend\n' > runtime/frontend
     : > runtime/events
 }
 
 request() {
-    SSH_ORIGINAL_COMMAND=$1 bash "$release" "$work/checkout" "$work/runtime"
+    local id
+    printf -v id '%064d' 1
+    SSH_ORIGINAL_COMMAND="$1 sha256:$id sha256:$id" bash "$release" "$work/checkout" "$work/runtime"
 }
 
 expect_failure() {
@@ -112,11 +138,11 @@ request "$main"
 reset_runtime
 FAIL_BACKUP=yes expect_failure "$main"
 [[ $(cat runtime/backend) == old-backend && $(cat runtime/frontend) == old-frontend ]]
-[[ ! -e runtime/.actions-update && ! -e runtime/.actions-release ]]
+[[ ! -e runtime/.actions-update && $(head -n1 runtime/.actions-release) == "$stale" ]]
 
 reset_runtime
 FAIL_IMAGE=new-frontend expect_failure "$main"
-[[ $(head -n1 runtime/.actions-update) == migration && ! -e runtime/.actions-release ]]
+[[ $(head -n1 runtime/.actions-update) == migration && $(head -n1 runtime/.actions-release) == "$stale" ]]
 tar -tzf "runtime/$(tail -n1 runtime/.actions-update)"
 [[ $(tail -n2 runtime/events) == $'stop frontend\nstop backend' ]]
 : > runtime/events
@@ -127,7 +153,7 @@ reset_runtime
 frontend_only=$(commit old-backend fe-only)
 FAIL_IMAGE=fe-only expect_failure "$frontend_only"
 diff -u <(printf '%s\n' 'build frontend' 'start fe-only' 'start old-frontend') runtime/events
-[[ ! -e runtime/.actions-update && ! -e runtime/.actions-release ]]
+[[ ! -e runtime/.actions-update && $(head -n1 runtime/.actions-release) == "$stale" ]]
 
 reset_runtime
 git -C origin update-ref refs/heads/main "$main"
@@ -136,5 +162,23 @@ ADVANCE_TO=$frontend_only expect_failure "$main"
 diff -u <(printf '%s\n' 'build backend' 'build frontend' 'stop frontend' 'stop backend' backup \
     'start old-backend' 'start old-frontend') runtime/events
 [[ $(cat runtime/backend) == old-backend && $(cat runtime/frontend) == old-frontend ]]
-[[ ! -e runtime/.actions-update && ! -e runtime/.actions-release ]]
+[[ ! -e runtime/.actions-update && $(head -n1 runtime/.actions-release) == "$stale" ]]
+
+reset_runtime
+mkdir -p origin/deploy/backend
+touch origin/deploy/backend/Dockerfile
+migration=$(commit migrated-backend migrated-frontend)
+printf '%s %s\n' "$stale" "$migration" > runtime/.actions-migration-approval
+later=$(commit later-backend later-frontend)
+expect_failure "$later"
+[[ ! -s runtime/events ]]
+printf '%s %s\n' "$stale" "$later" > runtime/.actions-migration-approval
+request "$later"
+[[ ! -e runtime/.actions-migration-approval && $(head -n1 runtime/.actions-release) == "$later" ]]
+
+reset_runtime
+git -C origin update-ref refs/heads/main "$main"
+git -C checkout update-ref -d refs/remotes/origin/main
+CATALOG_LOSS=yes expect_failure "$main"
+[[ $(head -n1 runtime/.actions-update) == migration && $(head -n1 runtime/.actions-release) == "$stale" ]]
 printf 'Release checks passed.\n'

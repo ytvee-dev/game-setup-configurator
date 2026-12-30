@@ -19,6 +19,7 @@ jobs:
       - run: |
           bash deploy/test-sync.sh
           bash deploy/test-release.sh
+          python3 deploy/test-catalog.py
 
   backend:
     if: github.event_name == 'push'
@@ -45,6 +46,8 @@ jobs:
           C7_GATEWAY_USER: ${{ vars.C7_GATEWAY_USER }}
           C7_SSH_HOST: ${{ vars.C7_SSH_HOST }}
           C7_SSH_USER: ${{ vars.C7_SSH_USER }}
+          CI_BACKEND_ID: ${{ needs.backend.outputs.image_id }}
+          CI_FRONTEND_ID: ${{ needs.frontend.outputs.image_id }}
         run: |
           set -euo pipefail
           umask 077
@@ -85,4 +88,5 @@ jobs:
             ServerAliveInterval 15
             ServerAliveCountMax 4
           EOF
-          ssh -F "$dir/config" -T c7-target "$GITHUB_SHA"
+          [[ "$CI_BACKEND_ID" =~ ^sha256:[0-9a-f]{64}$ && "$CI_FRONTEND_ID" =~ ^sha256:[0-9a-f]{64}$ ]]
+          ssh -F "$dir/config" -T c7-target "$GITHUB_SHA $CI_BACKEND_ID $CI_FRONTEND_ID"
