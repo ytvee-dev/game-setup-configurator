@@ -118,10 +118,10 @@ export function ConfiguratorRoute({ consultation, session }: ConfiguratorRoutePr
   )?.resources.find(({ id }) => id === "dimmSlots");
   const budget = consultation.needs.budgetKzt;
   const subtotal = currentBuild?.knownTotalKzt;
-  const excess = budget != null && subtotal != null ? Math.max(0, subtotal - budget) : 0;
+  const completePrice = currentBuild?.incompletePrice === false;
+  const excess = currentBuild?.overBudgetKzt ?? 0;
   const overBudget = excess > 0 && (
-    <p className="config-warning">Превышение бюджета {currentBuild?.incompletePrice && "минимум "}
-      на {priceFormat.format(excess)} ₸</p>
+    <p className="config-warning">Превышение бюджета на {priceFormat.format(excess)} ₸</p>
   );
   const power = currentBuild?.recommendations.find(({ ruleId }) => ruleId === "power");
   const powerWarning = currentBuild?.recommendations.find(({ ruleId }) => ruleId === "power-warning");
@@ -329,7 +329,7 @@ export function ConfiguratorRoute({ consultation, session }: ConfiguratorRoutePr
             {budget != null && (
               <div className="budget-status">
                 <p>Бюджет {priceFormat.format(budget)} ₸</p>
-                {budget > 0 && subtotal != null && (
+                {completePrice && budget > 0 && subtotal != null && (
                   <progress aria-label="Расход бюджета" value={Math.min(budget, subtotal)} max={budget}
                     className={excess > 0 ? "over-budget" : undefined} />
                 )}
