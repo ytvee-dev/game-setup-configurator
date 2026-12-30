@@ -93,6 +93,36 @@ func TestCAT03FallbackOnlyForVerifiedCondition(t *testing.T) {
 	}
 }
 
+func TestCoolingFallbackPreservesGroupedValues(t *testing.T) {
+	in := fixtureInput(t, nil, nil, FieldMissing)
+	in.Profile.Fields = nil
+	fields := []struct {
+		name  string
+		value string
+	}{
+		{"Сокет", `"LGA1851, AM5, AM4"`},
+		{"Напряжение питания", `"7 В, 12 В"`},
+		{"Воздушный поток", `"61,25 CFM"`},
+		{"Коннектор", `"4 pin, SATA"`},
+	}
+	var observations []occurrence
+	for _, field := range fields {
+		key := FieldKey{Name: field.name}
+		selector := &Selector{Section: "Охлаждение", Name: field.name}
+		in.Profile.Fields = append(in.Profile.Fields, FieldRule{Key: key, WhiteWind: selector})
+		in.VerifiedMissing = append(in.VerifiedMissing, key)
+		observations = append(observations, rawField(selector.Section, field.name, field.value, ""))
+	}
+	in.WhiteWind = *makeRecord(t, store.WhiteWind, model, NotChecked, firstCheck, observations)
+	result := normalizeFixture(t, in)
+	if len(result.Passport.Fields) != len(fields) {
+		t.Fatalf("unexpected cooling passport: %+v", result)
+	}
+	for _, field := range fields {
+		requireField(t, result, FieldKey{Name: field.name}, VerifiedFallback, field.value)
+	}
+}
+
 func TestCAT04UnavailableManufacturer(t *testing.T) {
 	in := fixtureInput(t, []occurrence{rawField("Корпус", "Высота, см", `"11"`, "см")}, nil, Unavailable)
 	in.VerifiedMissing = []FieldKey{height}

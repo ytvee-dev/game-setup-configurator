@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -30,6 +31,8 @@ func TestCatalogPublishesCanonicalRetailerLinksAndIsolatesConflicts(t *testing.T
 	}
 	first, second, third := daily.Sections[0], daily.Sections[1], daily.Sections[2]
 	healthyFirst, healthySecond := offer(first, "sku-test"), offer(second, "sku-test")
+	const title = "Вентилятор Fixture, 12cm, White"
+	healthyFirst["title"], healthySecond["title"] = title, title
 	const alternateURL = "https://shop.kz/offer/sku-test/?ref=other-section#specs"
 	healthySecond["url"] = alternateURL
 	for _, occurrence := range healthySecond["fields"].([]any) {
@@ -50,8 +53,17 @@ func TestCatalogPublishesCanonicalRetailerLinksAndIsolatesConflicts(t *testing.T
 	version := finishAndPublishCatalog(t, server, policy, at)
 	reader := server.list(t, "ала")
 	if reader.Version != version || len(reader.Items) != 1 || reader.Items[0].SKU != "sku-test" ||
-		reader.Items[0].URL != "https://shop.kz/offer/sku-test/" {
+		reader.Items[0].URL != "https://shop.kz/offer/sku-test/" || reader.Items[0].Title != title || reader.Items[0].PriceKzt != nil {
 		t.Fatalf("unexpected catalog after link canonicalization: %+v", reader)
+	}
+	national := server.request(t, http.MethodGet, catalogPath+"?category=gpu", nil, false)
+	requireStatus(t, national.Code, http.StatusOK)
+	var offers readerResult
+	if err := json.Unmarshal(national.Body.Bytes(), &offers); err != nil {
+		t.Fatal(err)
+	}
+	if len(offers.Items) != 1 || offers.Items[0].PriceKzt == nil || *offers.Items[0].PriceKzt != 440 {
+		t.Fatalf("national price was lost or changed: %s", national.Body)
 	}
 	want := map[string]string{
 		"sku-link": "retailer_link_conflict", "sku-category": "retailer_observation_conflict",
