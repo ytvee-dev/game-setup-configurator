@@ -3,9 +3,7 @@ name: Backend release build
 on:
   pull_request:
     paths: ['backend/**', 'deploy/backend/**', 'deploy/build.sh', '.github/workflows/backend-build.yml']
-  push:
-    branches: [main]
-    paths: ['backend/**', 'deploy/backend/**', 'deploy/build.sh', '.github/workflows/backend-build.yml']
+  workflow_call:
   workflow_dispatch:
 
 permissions:

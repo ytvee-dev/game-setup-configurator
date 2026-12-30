@@ -3,9 +3,7 @@ name: Frontend release build
 on:
   pull_request:
     paths: ['frontend/**', 'deploy/frontend/**', 'deploy/build.sh', '.github/workflows/frontend-build.yml']
-  push:
-    branches: [main]
-    paths: ['frontend/**', 'deploy/frontend/**', 'deploy/build.sh', '.github/workflows/frontend-build.yml']
+  workflow_call:
   workflow_dispatch:
 
 permissions:
