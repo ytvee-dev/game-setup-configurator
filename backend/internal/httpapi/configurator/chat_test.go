@@ -14,6 +14,21 @@ import (
 	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/catalog/query"
 )
 
+func TestChatCandidateKeepsEstimateSeparateFromAvailability(t *testing.T) {
+	product := query.Product{SKU: "estimate-gpu", Category: "gpu", PriceKzt: new(int64(440)),
+		EstimateOnly: true, Availability: "unknown", Selectable: true}
+	card := describe(product, true)
+	messages, err := chatMessages(chatInput{Message: "Смета"}, service.Build{}, []map[string]any{card})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := messages[len(messages)-1].Content
+	if !strings.Contains(payload, `"estimateOnly":true`) || !strings.Contains(payload, `"availability":"unknown"`) ||
+		!strings.Contains(payload, `"price":440`) || !strings.Contains(messages[0].Content, "ориентировочной смете") {
+		t.Fatalf("chat lost estimate context: %s", payload)
+	}
+}
+
 func TestChatQuotaPersistsAndResets(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CHAT_PER_MINUTE", "1")
