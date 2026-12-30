@@ -250,7 +250,7 @@ func chatBudget(text string) *int64 {
 func (p provider) catalogAnswer(ctx stdcontext.Context, input chatInput, catalog *chatCatalog) string {
 	const clarify = "Уточните, что вы хотите подобрать или проверить в сборке ПК."
 	if confirmation.MatchString(strings.TrimSpace(input.Message)) {
-		return "Уточните, какую сборку или замену вы хотите. Чтобы применить актуальный вариант, нажмите «Применить сборку» в его карточке."
+		return "Уточните, какую сборку или замену вы хотите. Отправьте запрос заново, чтобы получить свежий вариант."
 	}
 	if p.ready() {
 		catalog.intent = p.currentIntent(ctx, input.Message)

@@ -239,7 +239,8 @@ func TestChatDoesNotRestoreReplacementFromHistory(t *testing.T) {
 				})}}
 			answer := p.catalogAnswer(t.Context(), input, &catalog)
 			if len(catalog.variants) != 0 || catalog.requestBudget != nil || catalog.base.Lines[0].SKU != "base" ||
-				*catalog.base.Needs.BudgetKzt != 100 || !strings.Contains(answer, "Уточните") {
+				*catalog.base.Needs.BudgetKzt != 100 || !strings.Contains(answer, "Отправьте запрос заново") ||
+				strings.Contains(answer, "Применить сборку") {
 				t.Fatalf("chat consent imported a proposal or budget from history: %s", answer)
 			}
 		})

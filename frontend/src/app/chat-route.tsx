@@ -24,6 +24,14 @@ function assistantText(content: string) {
 
 type Entry = ChatMessage & { proposals: Proposal[] };
 
+function isCurrentProposal(
+  { build }: Proposal,
+  context: Pick<Consultation, "revision" | "cityId"> & { catalogVersion?: string | null },
+) {
+  return context.revision === build.revision + 1 &&
+    context.catalogVersion === build.catalogVersion && context.cityId === build.cityId;
+}
+
 function messages(history: Consultation["history"]): Entry[] {
   if (!Array.isArray(history)) return [];
   return history.flatMap((item: unknown) => {
@@ -84,6 +92,10 @@ export function ChatRoute({ session, consultation, draft, onDraftChange, tempora
   const [applied, setApplied] = useState(false);
   const entries = messages(consultation.history);
   const busy = checking || !!sending;
+  const lastOfferIndex = entries.reduce((last, entry, index) => entry.proposals.length ? index : last, -1);
+  const lastOffer = entries[lastOfferIndex];
+  const previousRequest = entries[lastOfferIndex - 1];
+  const expiredOffer = lastOffer && lastOffer.proposals.every((proposal) => !isCurrentProposal(proposal, consultation));
 
   useEffect(() => () => {
     pending.current?.abort();
@@ -133,16 +145,16 @@ export function ChatRoute({ session, consultation, draft, onDraftChange, tempora
     }
   }
 
-  async function apply({ build }: Proposal) {
+  async function apply(proposal: Proposal) {
     if (pending.current || applying.current) return;
+    const { build } = proposal;
     const { context, signal } = session.begin("change");
     applying.current = context.requestId;
     setChecking(true);
     setError("");
     const stale = "Состав или цены изменились. Запросите новый вариант в чате.";
     try {
-      if (context.revision !== build.revision + 1 || context.catalogVersion !== build.catalogVersion ||
-        context.cityId !== build.cityId) throw new Error(stale);
+      if (!isCurrentProposal(proposal, context)) throw new Error(stale);
       const lines = build.lines.map(({ lineId, sku, quantity, owned }) => ({ lineId, sku, quantity, owned }));
       const result = await requestBuild({ ...context, needs: build.needs, lines }, signal);
       const checked = result.build;
@@ -177,14 +189,11 @@ export function ChatRoute({ session, consultation, draft, onDraftChange, tempora
                   {proposals.map((proposal, j) => (
                     <Offer key={proposal.id} proposal={proposal}
                       firstTotal={j ? proposals[0]?.build.knownTotalKzt ?? undefined : undefined}
-                      disabled={busy || consultation.revision !== proposal.build.revision + 1}
+                      disabled={busy || !isCurrentProposal(proposal, consultation)}
                       apply={() => void apply(proposal)} />
                   ))}
                 </div>
               )}
-              {proposals[0] && i === entries.length - 1 && !applied &&
-                consultation.revision !== proposals[0].build.revision + 1 &&
-                <p className="chat-message">Предложение устарело. Запросите новый подбор.</p>}
             </section>
           ))}
           {sending && <p className="chat-message user">{sending}</p>}
@@ -193,6 +202,19 @@ export function ChatRoute({ session, consultation, draft, onDraftChange, tempora
             {error && <p className="chat-message">{error} <a href="/configurator">Открыть конфигуратор</a></p>}
             {applied && <p className="chat-message">Сборка применена. <a href="/configurator">Открыть конфигуратор</a></p>}
           </div>
+          {expiredOffer && !applied && (
+            <div className="chat-message">
+              <p>Предложение устарело. Отправьте запрос заново для свежего подбора.</p>
+              {previousRequest?.role === "user" && previousRequest.content.trim() && (
+                <button type="button" className="chat-apply chat-retry" disabled={busy}
+                  onClick={() => {
+                    if (pending.current || applying.current) return;
+                    onDraftChange(previousRequest.content);
+                    composer.current?.focus();
+                  }}>Вернуть запрос в поле</button>
+              )}
+            </div>
+          )}
         </div>
       </div>
       <div className="composer-frame">
