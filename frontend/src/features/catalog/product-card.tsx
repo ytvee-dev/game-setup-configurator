@@ -1,3 +1,4 @@
+import { Accordion } from "../accordion";
 import { useState } from "react";
 import type { Product } from "../../api/catalog";
 
@@ -41,25 +42,55 @@ function ProductPhoto({ source }: { source?: string }) {
   );
 }
 
-export function ProductCard({ product, onChoose }: {
+export function productName(title: string) {
+  return title.replace(/(\d)\s*(GB|MHz)\b/gi, (_, n, unit) => n + (unit.toLowerCase() === "gb" ? " GB" : " MHz"))
+    .replace(/GB\s*\/\s*(\d+ MHz)/g, "GB $1").replace(/(\d+)\s*[xх×]\s*(\d+ GB)/gi, "$1 × $2");
+}
+
+export function ProductSpecs({ specs }: Pick<Product, "specs">) {
+  if (!specs || !Object.keys(specs).length) return null;
+  return (
+    <Accordion className="catalog-specs" title="Характеристики производителя">
+      <dl>
+        {Object.entries(specs).map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Accordion>
+  );
+}
+
+export function ProductCard({ product, onChoose, replaceOwned }: {
   product: Product;
+  replaceOwned?: boolean;
   onChoose: (product: Product, owned: boolean) => void;
 }) {
   const photo = product.images.map(webUrl).find(Boolean);
   const url = webUrl(product.url);
-  const status = availabilityText[product.availability];
+  const status = product.estimateOnly && product.availability === "unknown"
+    ? "Наличие не проверено"
+    : availabilityText[product.availability];
+  const selectLabel = replaceOwned === undefined ? "Добавить" : "Заменить";
+  const ownedLabel = replaceOwned ? "Заменить свою деталь" : "Уже есть";
 
   return (
     <li className="catalog-product">
       <ProductPhoto key={photo} source={photo} />
       <div className="catalog-product-info">
-        <h3>{product.title}</h3>
+        <h3>{productName(product.title)}</h3>
         <p>Артикул {product.sku}{product.manufacturerCode && " · " + product.manufacturerCode}</p>
         <p className="catalog-price">
-          {product.priceKzt === null ? "Цена уточняется" : priceFormat.format(product.priceKzt) + " ₸"}
+          {product.priceKzt === null
+            ? "Цена уточняется"
+            : (product.estimateOnly ? "Ориентировочно " : "") + priceFormat.format(product.priceKzt) + " ₸"}
         </p>
         <p>{status}</p>
         {product.reason && product.reason !== status && <p>{product.reason}</p>}
+        {product.reviewRequired && <p>Характеристики требуют сверки с производителем</p>}
+        <ProductSpecs specs={product.specs} />
         <p className="catalog-observed">
           Данные на <time dateTime={product.observedAt}>{dateFormat.format(new Date(product.observedAt))}</time>
           {" (время Казахстана)"}
@@ -68,19 +99,21 @@ export function ProductCard({ product, onChoose }: {
         <div className="catalog-controls">
           <button
             type="button"
-            disabled={!product.selectable}
-            aria-label={"К покупке: " + product.title + ", " + product.sku}
+            hidden={replaceOwned === true}
+            disabled={!product.selectable || !product.priceKzt || product.availability === "unavailable"}
+            aria-label={selectLabel + ": " + product.title + ", " + product.sku}
             onClick={() => onChoose(product, false)}
           >
-            К покупке
+            {selectLabel}
           </button>
           <button
             type="button"
+            hidden={replaceOwned === false}
             disabled={!product.canMarkOwned}
-            aria-label={"Уже есть: " + product.title + ", " + product.sku}
+            aria-label={ownedLabel + ": " + product.title + ", " + product.sku}
             onClick={() => onChoose(product, true)}
           >
-            Уже есть
+            {ownedLabel}
           </button>
         </div>
       </div>

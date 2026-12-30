@@ -1,3 +1,4 @@
+import { isBuild, type ConfiguratorBuild } from "./configurator";
 import type { BuildSelection, Context, Needs, ResponseContext } from "../session/types";
 
 export type ChatMessage = {
@@ -17,6 +18,20 @@ type ChatFailure = {
   readonly retryable: boolean;
   readonly retryAfterSeconds?: number;
 };
+
+export type Proposal = {
+  id: string;
+  build: ConfiguratorBuild;
+  differences: string[];
+  caveats: string[];
+};
+
+export function isProposal(value: unknown): value is Proposal {
+  return isRecord(value) && typeof value.id === "string" && isBuild(value.build) &&
+    value.build.knownTotalKzt !== null && !value.build.incompletePrice &&
+    value.build.lines.every((line) => line.product !== null) &&
+    isStringList(value.differences) && isStringList(value.caveats);
+}
 
 export type ChatFinal = ResponseContext & {
   readonly type: "final";

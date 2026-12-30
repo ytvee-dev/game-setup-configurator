@@ -41,13 +41,6 @@
   background: var(--color-surface);
 }
 
-.feedback-context summary {
-  min-height: 44px;
-  padding-block: 10px;
-  color: var(--color-action);
-  cursor: pointer;
-}
-
 .feedback-context label {
   margin-top: 8px;
 }
@@ -65,7 +58,7 @@
   min-height: 44px;
 }
 
-.feedback-dialog :is(input, select, button, textarea, summary):focus-visible {
+.feedback-dialog :is(input, select, button, textarea):focus-visible {
   outline: 2px solid var(--color-action);
   outline-offset: 2px;
 }
@@ -75,10 +68,16 @@
   color: #962527;
 }
 
+.feedback-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .feedback-submit,
 .feedback-close {
+  flex: 1;
   min-height: 44px;
-  margin-top: 12px;
   padding-inline: 12px;
   border-radius: 8px;
   font-weight: 600;
@@ -97,8 +96,4 @@
 .feedback-close {
   background: var(--color-muted);
   color: var(--color-action);
-}
-
-.feedback-close {
-  display: block;
 }

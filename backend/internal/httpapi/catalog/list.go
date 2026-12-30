@@ -64,6 +64,13 @@ func parseCriteria(params url.Values) (query.Criteria, string) {
 		Sort:     params.Get("sort"),
 		Limit:    defaultPageLimit,
 	}
+	if params.Has("purchasableOnly") {
+		value, err := strconv.ParseBool(params.Get("purchasableOnly"))
+		if err != nil {
+			return query.Criteria{}, "purchasableOnly"
+		}
+		criteria.PurchasableOnly = value
+	}
 	switch criteria.Sort {
 	case "", query.PriceAsc, query.PriceDesc:
 	default:

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
-import { useCatalogCities } from "../features/welcome/use-catalog-cities";
+import { loadCatalogIndex, type CatalogCity } from "../api/catalog-index";
 import { ConsultationSession } from "../session/session";
 import { ChatRoute } from "./chat-route";
 import { ConfiguratorRoute } from "./configurator-route";
@@ -20,19 +20,35 @@ export function App() {
 function ConsultationApp() {
   const [session, setSession] = useState<ConsultationSession>();
 
+  const [cities, setCities] = useState<CatalogCity[]>([]);
+  const [catalogFailed, setCatalogFailed] = useState(false);
+
   useEffect(() => {
+    const request = new AbortController();
     let mounted = true;
     let openedSession: ConsultationSession | undefined;
-    void ConsultationSession.open().then((opened) => {
+    async function open() {
+      let publishedCities: CatalogCity[] = [];
+      try {
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(8000)]);
+        publishedCities = (await loadCatalogIndex(signal)).cities;
+      } catch {
+        if (!mounted) return;
+        setCatalogFailed(true);
+      }
+      const opened = await ConsultationSession.open(publishedCities.map(({ id }) => id));
       if (!mounted) {
         opened.close();
         return;
       }
       openedSession = opened;
+      setCities(publishedCities);
       setSession(opened);
-    });
+    }
+    void open();
     return () => {
       mounted = false;
+      request.abort();
       openedSession?.close();
     };
   }, []);
@@ -45,25 +61,17 @@ function ConsultationApp() {
     );
   }
 
-  return <ConsultationRoutes session={session} />;
+  return <ConsultationRoutes session={session} cities={cities} catalogFailed={catalogFailed} />;
 }
 
-function ConsultationRoutes({ session }: { session: ConsultationSession }) {
+function ConsultationRoutes({ session, cities, catalogFailed }: { session: ConsultationSession; cities: CatalogCity[]; catalogFailed: boolean }) {
   const { consultation, storage } = useSyncExternalStore(session.subscribe, session.getSnapshot);
-  const catalog = useCatalogCities();
   const [configurator, setConfigurator] = useState(isConfigurator);
+  const [resetting, setResetting] = useState(false);
   const [chatDraft, setChatDraft] = useState<{ sessionId: string; text: string }>();
   const shell = useRef<HTMLDivElement>(null);
   const focusRoute = useRef(false);
   const draft = chatDraft?.sessionId === consultation.sessionId ? chatDraft.text : "";
-  const cityName = catalog.list.status === "ready"
-    ? catalog.list.cities.find(({ id }) => id === consultation.cityId)?.name
-    : undefined;
-  const cityPicker = {
-    ...catalog,
-    cityId: consultation.cityId,
-    onCityChange: (cityId: string | null) => { void session.setCity(cityId); },
-  };
 
   useEffect(() => {
     function restoreRoute() {
@@ -126,21 +134,27 @@ function ConsultationRoutes({ session }: { session: ConsultationSession }) {
     >
       <Header
         currentPage={configurator ? "configurator" : "chat"}
-        location={consultation.cityId === null ? "Казахстан" : cityName ?? "Город выбран"}
-        canReset={draft.length > 0 || consultation.revision > 0}
-        onReset={() => { void session.reset(); }}
+        location={cities.find(({ id }) => id === consultation.cityId)?.name ?? "Казахстан"}
+        canReset={!resetting && (draft.length > 0 || consultation.revision > 0 || !!consultation.history)}
+        onReset={() => {
+          setChatDraft(undefined);
+          setResetting(true);
+          void session.reset().finally(() => setResetting(false));
+        }}
       />
       {storage === "temporary" && (
         <p className="session-notice" role="status">
           Временная консультация. Данные сохраняются только до закрытия или обновления вкладки.
         </p>
       )}
-      {configurator ? (
-        <ConfiguratorRoute cityPicker={cityPicker} consultation={consultation} session={session} />
+      {catalogFailed && <p className="session-notice" role="status">Каталог недоступен. <button type="button" onClick={() => window.location.reload()}>Повторить</button></p>}
+      {resetting ? <p role="status">Сбрасываем консультацию</p> : configurator ? (
+        <ConfiguratorRoute consultation={consultation} session={session} />
       ) : (
         <ChatRoute
-          cityPicker={cityPicker}
-          history={consultation.history}
+          key={consultation.sessionId}
+          session={session}
+          consultation={consultation}
           draft={draft}
           onDraftChange={(text) => setChatDraft({ sessionId: consultation.sessionId, text })}
           temporary={storage === "temporary"}

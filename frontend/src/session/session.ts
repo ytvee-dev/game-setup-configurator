@@ -1,4 +1,5 @@
 import { openDatabase, updateDatabase, type SessionChange } from "./storage";
+import { createUuid } from "./uuid";
 import type {
   BuildSelection,
   Consultation,
@@ -19,9 +20,17 @@ interface RequestOptions {
   readonly catalogVersion?: string;
 }
 
+function normalizeCity(current: Consultation, cityIds: readonly string[]): Consultation {
+  const cityId = current.cityId !== null && cityIds.includes(current.cityId)
+    ? current.cityId
+    : cityIds.length === 1 ? (cityIds[0] ?? null) : null;
+  if (current.cityId === cityId) return current;
+  return { ...current, cityId, catalogVersion: null, revision: current.revision + 1 };
+}
+
 function newConsultation(): Consultation {
   return {
-    sessionId: crypto.randomUUID(),
+    sessionId: createUuid(),
     revision: 0,
     catalogVersion: null,
     cityId: null,
@@ -57,7 +66,7 @@ export class ConsultationSession {
   private readonly pending = new Map<string, PendingRequest>();
   private readonly listeners = new Set<() => void>();
 
-  private constructor(consultation: Consultation, private database?: IDBDatabase) {
+  private constructor(consultation: Consultation, private readonly cityIds: readonly string[], private database?: IDBDatabase) {
     this.snapshot = { consultation, storage: database ? "persistent" : "temporary" };
     if (database && typeof BroadcastChannel === "function") {
       try {
@@ -71,16 +80,20 @@ export class ConsultationSession {
     document.addEventListener("visibilitychange", this.onVisibilityChange);
   }
 
-  static async open() {
-    const initial = newConsultation();
+  static async open(cityIds: readonly string[] = []) {
+    const normalize = (current: Consultation) => normalizeCity(current, cityIds);
+    const initial = { ...newConsultation(), cityId: cityIds.length === 1 ? (cityIds[0] ?? null) : null };
+    let read = initial;
     let database: IDBDatabase | undefined;
     try {
       database = await openDatabase(window.indexedDB);
-      const { consultation } = await updateDatabase(database, initial, (current) => current, () => {});
-      return new ConsultationSession(consultation, database);
+      const { consultation } = await updateDatabase(database, initial, normalize, (saved) => {
+        read = saved;
+      });
+      return new ConsultationSession(consultation, cityIds, database);
     } catch {
       database?.close();
-      return new ConsultationSession(initial);
+      return new ConsultationSession(normalize(read), cityIds);
     }
   }
 
@@ -96,7 +109,7 @@ export class ConsultationSession {
     const { sessionId, revision, catalogVersion, cityId, needs, lines } = this.snapshot.consultation;
     const version = kind === "restore" ? options?.catalogVersion : catalogVersion ?? options?.catalogVersion;
     const context: Context = {
-      requestId: crypto.randomUUID(),
+      requestId: createUuid(),
       sessionId,
       revision,
       ...(version == null ? {} : { catalogVersion: version }),
@@ -125,6 +138,7 @@ export class ConsultationSession {
     if (
       !request ||
       request.kind === "read" ||
+      build.cityId !== request.context.cityId ||
       build.revision !== response.revision ||
       build.catalogVersion !== response.catalogVersion
     ) return Promise.resolve(false);
@@ -159,18 +173,10 @@ export class ConsultationSession {
   }
 
   reset() {
-    return this.enqueue(() => this.update(newConsultation));
+    return this.enqueue(() => this.update(() => ({ ...newConsultation(), cityId: this.cityIds.length === 1 ? (this.cityIds[0] ?? null) : null })));
   }
 
-  setCity(cityId: Consultation["cityId"]) {
-    const { sessionId } = this.snapshot.consultation;
-    return this.enqueue(() => this.update((current) => {
-      if (current.sessionId !== sessionId || current.cityId === cityId) return current;
-      return { ...current, cityId, revision: current.revision + 1 };
-    }));
-  }
-
-  refresh = () => this.enqueue(() => this.update((current) => current));
+  refresh = () => this.enqueue(() => this.update((current) => normalizeCity(current, this.cityIds)));
 
   close() {
     this.closed = true;

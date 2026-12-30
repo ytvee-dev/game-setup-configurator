@@ -21,12 +21,13 @@ func PilotChecks(_ Needs, lines []ResolvedLine) ([]Check, []Recommendation) {
 			parts[p.Category] = line
 		}
 	}
+	checks, advice := componentChecks(lines)
 	chassis, ok := parts["case"]
 	if !ok {
-		return nil, nil
+		return checks, advice
 	}
 	specs := chassis.Product.Specs
-	var checks []Check
+
 	conflict := func(part ResolvedLine, rule, reason, remedy string, args ...any) {
 		status, _, err := geometry.Evaluate(rule, core.Applicable, true, args...)
 		if err == nil && status == core.Conflict {
@@ -53,5 +54,5 @@ func PilotChecks(_ Needs, lines []ResolvedLine) ([]Check, []Recommendation) {
 			}
 		}
 	}
-	return checks, nil
+	return checks, advice
 }

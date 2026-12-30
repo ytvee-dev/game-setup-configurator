@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState } from "react";
+import { Accordion } from "../accordion";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CatalogFilters, CatalogSort, Product } from "../../api/catalog";
 import { ProductCard } from "./product-card";
 import { useCatalogPages } from "./use-catalog-pages";
 import "./catalog.css";
 
 type CatalogListProps = {
+  replaceOwned?: boolean;
   category: string;
   cityId: string | null;
   catalogVersion?: string | null;
@@ -28,17 +30,29 @@ export function CatalogList({ category, ...props }: CatalogListProps) {
   return <CategoryCatalog key={category} category={category} {...props} />;
 }
 
-function CategoryCatalog({ category, cityId, catalogVersion = null, onChoose }: CatalogListProps) {
+function CategoryCatalog({ replaceOwned, category, cityId, catalogVersion = null, onChoose }: CatalogListProps) {
   const searchInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(emptySearch);
   const [search, setSearch] = useState(emptySearch);
-  const criteria = useMemo(() => ({ ...search, category, cityId, limit: 15 }), [search, category, cityId]);
+  const [showUnavailable, setShowUnavailable] = useState(replaceOwned === true);
+  const criteria = useMemo(() => ({
+    ...search, category, cityId, limit: 6, purchasableOnly: !showUnavailable,
+  }), [search, category, cityId, showUnavailable]);
   const pages = useCatalogPages(criteria, catalogVersion);
   const result = pages.result;
   const page = result?.status === "ready" ? result.page : null;
   const filters = facetOptions(pages.facets, draft.filters);
   const canGoPrevious = page !== null && pages.pageNumber > 1;
   const canGoNext = page !== null && page.nextCursor !== null;
+
+  const heading = useRef<HTMLParagraphElement>(null);
+  const navigating = useRef(false);
+  useLayoutEffect(() => {
+    if (!result || !navigating.current) return;
+    navigating.current = false;
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: "start" });
+  }, [result]);
 
   function toggleFilter(id: string, value: string, selected: boolean) {
     const nextFilters = new Map(Object.entries(draft.filters));
@@ -52,6 +66,7 @@ function CategoryCatalog({ category, cityId, catalogVersion = null, onChoose }: 
 
   function reset() {
     setDraft(emptySearch);
+    setShowUnavailable(replaceOwned === true);
     setSearch({ ...emptySearch });
   }
 
@@ -90,9 +105,15 @@ function CategoryCatalog({ category, cityId, catalogVersion = null, onChoose }: 
             <option value="priceDesc">Сначала дороже</option>
           </select>
         </label>
+        {replaceOwned !== false && (
+          <label className="catalog-option">
+            <input type="checkbox" checked={showUnavailable}
+              onChange={(event) => setShowUnavailable(event.currentTarget.checked)} />
+            Показывать отсутствующие
+          </label>
+        )}
         {filters.length > 0 && (
-          <details className="catalog-filters">
-            <summary>Фильтры</summary>
+          <Accordion className="catalog-filters" title="Фильтры">
             {filters.map(([id, values]) => (
               <fieldset key={id}>
                 <legend>{Object.hasOwn(filterLabels, id) ? filterLabels[id] : id}</legend>
@@ -108,7 +129,7 @@ function CategoryCatalog({ category, cityId, catalogVersion = null, onChoose }: 
                 ))}
               </fieldset>
             ))}
-          </details>
+          </Accordion>
         )}
         <div className="catalog-controls">
           <button type="submit">Найти</button>
@@ -116,17 +137,18 @@ function CategoryCatalog({ category, cityId, catalogVersion = null, onChoose }: 
         </div>
       </form>
 
-      <p className="catalog-status" role="status">{status}</p>
+      <p ref={heading} tabIndex={-1} className="catalog-status" role="status">{status}</p>
       {result?.status === "failed" && <button type="button" onClick={retry}>Повторить</button>}
       {result?.status === "changed" && <button type="button" onClick={retry}>Обновить каталог</button>}
       {page && page.items.length > 0 && (
         <ul className="catalog-products">
-          {page.items.map((product) => <ProductCard key={product.sku} product={product} onChoose={choose} />)}
+          {page.items.map((product) => <ProductCard replaceOwned={replaceOwned} key={product.sku} product={product} onChoose={choose} />)}
         </ul>
       )}
       <nav aria-label="Страницы каталога" className="catalog-controls">
-        <button type="button" aria-disabled={!canGoPrevious} onClick={pages.previous}>Назад</button>
-        <button type="button" aria-disabled={!canGoNext} onClick={pages.next}>Дальше</button>
+        <button type="button" disabled={!canGoPrevious} onClick={() => { navigating.current = true; pages.previous(); }}>Назад</button>
+        <span>Стр. {pages.pageNumber}</span>
+        <button type="button" disabled={!canGoNext} onClick={() => { navigating.current = true; pages.next(); }}>Дальше</button>
       </nav>
     </section>
   );

@@ -78,6 +78,9 @@ type variant struct {
 
 func asVariant(b service.Build, group, why string, old service.Build) variant {
 	v := variant{rand.Text(), []string{group}, b, []string{}, []variant{}, []string{}, []string{"Наличие в городе и полная совместимость не подтверждены."}}
+	for _, recommendation := range b.Recommendations {
+		v.Caveats = append(v.Caveats, recommendation.Text)
+	}
 	if why != "" {
 		v.Differences = append(v.Differences, cut(why, 450))
 	}
@@ -142,6 +145,9 @@ func (c choices) lines(base service.Build, s suggestion) ([]service.Line, []int,
 		}
 		sku := s.Main[cat]
 		if sku == "" {
+			sku = c.cheapest[cat]
+		}
+		if sku == "" || c.allowed[sku] != cat {
 			return nil, nil, false
 		}
 		added = append(added, len(lines))
@@ -223,7 +229,26 @@ func (c choices) recommend(base service.Build, s suggestion) (string, []variant)
 	}
 	lines, added, ok := c.lines(base, s)
 	if !ok {
-		return "Не удалось однозначно определить состав. Уточните, какую деталь нужно добавить или заменить. Собственные детали сохраняются.", none
+		if s.Mode == "replace" {
+			return "Для замены выберите одну позицию к покупке. Собственные детали сохраняются.", none
+		}
+		names := map[string]string{"gpu": "видеокарта", "cpu": "процессор", "case": "корпус", "cooling": "охлаждение", "motherboard": "материнская плата", "memory": "оперативная память", "storage": "накопитель", "psu": "блок питания"}
+		for _, line := range base.Lines {
+			if line.Product == nil {
+				return "В сборке есть артикул вне текущего каталога. Проверьте его в конфигураторе.", none
+			}
+			delete(names, line.Product.Category)
+		}
+		var missing []string
+		for _, cat := range query.BaseCategories() {
+			if names[cat] != "" && s.Main[cat] == "" && c.cheapest[cat] == "" {
+				missing = append(missing, names[cat])
+			}
+		}
+		if len(missing) > 0 {
+			return "Нет доступных товаров с ценой по следующим категориям: " + strings.Join(missing, ", ") + ". Можно указать собственные детали в конфигураторе.", none
+		}
+		return "Все основные категории уже заполнены. Можно проверить сборку или указать желаемую замену.", none
 	}
 	main, ok, adjusted := c.fit(base, lines, added)
 	if !ok {

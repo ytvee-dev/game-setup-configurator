@@ -152,6 +152,32 @@ func SetOwned(lines []Line, lineID string, owned bool, products map[string]query
 }
 
 func Calculate(build Build, checker Checker) (Build, error) {
+	// Normalize old saved builds as well as edits. A purchased and an owned
+	// kit must remain independently editable even when their SKU matches.
+	type key struct {
+		sku   string
+		owned bool
+	}
+	positions := make(map[key]int)
+	rows := make([]ResolvedLine, 0, len(build.Lines))
+	for _, line := range build.Lines {
+		if line.Quantity < 1 || line.Quantity > maxSafeInteger {
+			return Build{}, actions.ErrInvalidQuantity
+		}
+		if line.Product != nil && (line.Product.Category == "memory" || line.Product.Category == "storage") {
+			k := key{line.SKU, line.Owned}
+			if pos, ok := positions[k]; ok {
+				if rows[pos].Quantity > maxSafeInteger-line.Quantity {
+					return Build{}, actions.ErrInvalidQuantity
+				}
+				rows[pos].Quantity += line.Quantity
+				continue
+			}
+			positions[k] = len(rows)
+		}
+		rows = append(rows, line)
+	}
+	build.Lines = rows
 	priced := make([]pricing.Line, 0, len(build.Lines))
 	for _, line := range build.Lines {
 		var product query.Product

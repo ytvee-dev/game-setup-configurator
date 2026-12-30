@@ -1,3 +1,5 @@
+import { ArrowUpRight, Info, TriangleAlert } from "lucide-react";
+import { Accordion } from "../accordion";
 import { useId } from "react";
 import "./compatibility-panel.css";
 
@@ -23,6 +25,8 @@ type CompatibilityLine = {
   readonly lineId: string;
   readonly title: string;
   readonly anchorId?: string;
+  readonly category?: string;
+  readonly quantity?: number;
 };
 
 type Recommendation = {
@@ -92,8 +96,7 @@ export function CompatibilityPanel({ checks, lines, recommendations = [] }: Comp
       .filter((line) => line !== undefined);
 
     const hasDetails = Boolean(
-      check.reason || check.remedy || check.conditions.length || check.resources.length ||
-      affectedLines.some(({ anchorId }) => anchorId),
+      (check.remedy && check.remedy !== check.reason) || check.conditions.length || check.resources.length,
     );
     return [{ key, check, label, affectedLines, hasDetails }];
   });
@@ -111,24 +114,36 @@ export function CompatibilityPanel({ checks, lines, recommendations = [] }: Comp
       <h2 id={headingId}>Совместимость</h2>
       {diagnostics.length > 0 && (
         <ul className="compatibility-panel__checks">
-          {diagnostics.map(({ key, check, label, affectedLines, hasDetails }) => {
-            const title = (
-              <>
-                <strong>{label}</strong>
-                {affectedLines.length > 0 && (
-                  <span> · {affectedLines.map((line) => line.title).join(" и ")}</span>
-                )}
-              </>
-            );
-
-            if (!hasDetails) return <li className="compatibility-panel__status" key={key}>{title}</li>;
-
-            return (
-              <li key={key}>
-                <details>
-                  <summary>{title}</summary>
+          {diagnostics.map(({ key, check, label, affectedLines, hasDetails }) => (
+            <li key={key} className="compatibility-check" data-conflict={check.state === false}>
+              <strong className="compatibility-panel__status">
+                {check.state === false ? <TriangleAlert size={18} aria-hidden="true" /> : <Info size={18} aria-hidden="true" />}
+                {label}
+              </strong>
+              {check.reason && <p>{check.reason}</p>}
+              {affectedLines.length > 0 && (
+                <ul className="compatibility-panel__positions" aria-label="Связанные позиции">
+                  {affectedLines.map(({ lineId, title, anchorId, category, quantity }) => {
+                    const content = (
+                      <>
+                        <span className="compatibility-panel__category">
+                          {category ?? "Комплектующее"}{quantity && quantity > 1 ? ` × ${quantity}` : ""}
+                          {anchorId && <ArrowUpRight size={16} aria-hidden="true" />}
+                        </span>
+                        <span>{title}</span>
+                      </>
+                    );
+                    return (
+                      <li key={lineId}>
+                        {anchorId ? <a href={`#${encodeURIComponent(anchorId)}`}>{content}</a> : <div>{content}</div>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {hasDetails && (
+                <Accordion title={check.remedy && check.remedy !== check.reason ? "Как исправить" : "Подробности проверки"}>
                   <div className="compatibility-panel__details">
-                    {check.reason && <p>{check.reason}</p>}
                     {check.remedy && check.remedy !== check.reason && <p>{check.remedy}</p>}
                     {check.conditions.map((condition) => <p key={condition}>{condition}</p>)}
                     {check.resources.length > 0 && (
@@ -145,18 +160,11 @@ export function CompatibilityPanel({ checks, lines, recommendations = [] }: Comp
                         ))}
                       </dl>
                     )}
-                    {affectedLines.some(({ anchorId }) => anchorId) && (
-                      <ul className="compatibility-panel__positions" aria-label="Связанные позиции">
-                        {affectedLines.map(({ lineId, title, anchorId }) => anchorId && (
-                          <li key={lineId}><a href={`#${encodeURIComponent(anchorId)}`}>{title}</a></li>
-                        ))}
-                      </ul>
-                    )}
                   </div>
-                </details>
-              </li>
-            );
-          })}
+                </Accordion>
+              )}
+            </li>
+          ))}
         </ul>
       )}
       {advice.size > 0 && (

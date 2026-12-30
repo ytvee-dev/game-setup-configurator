@@ -1,9 +1,9 @@
-import { Cpu, MessageCircle, Plus } from "lucide-react";
+import { ArrowLeftRight, Cpu, MessageCircle, Minus, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ConfiguratorError, requestBuild, type ConfiguratorAction, type ConfiguratorBuild } from "../api/configurator";
+import { ProductSpecs, productName } from "../features/catalog/product-card";
 import { CompatibilityPanel } from "../features/compatibility/compatibility-panel";
 import { PartPicker, type PartChoice } from "../features/part-picker/part-picker";
-import { CityPicker, type CityPickerProps } from "../features/welcome/welcome";
 import type { ConsultationSession } from "../session/session";
 import type { Consultation } from "../session/types";
 
@@ -23,12 +23,11 @@ const categories = [
 const priceFormat = new Intl.NumberFormat("ru-KZ");
 
 type ConfiguratorRouteProps = {
-  cityPicker: CityPickerProps;
   consultation: Consultation;
   session: ConsultationSession;
 };
 
-export function ConfiguratorRoute({ cityPicker, consultation, session }: ConfiguratorRouteProps) {
+export function ConfiguratorRoute({ consultation, session }: ConfiguratorRouteProps) {
   const confirmed = useRef<Consultation | null>(null);
   const acceptingPreview = useRef(false);
   const actionRequest = useRef<string | null>(null);
@@ -79,17 +78,13 @@ export function ConfiguratorRoute({ cityPicker, consultation, session }: Configu
   async function change(action: ConfiguratorAction) {
     const current = session.getSnapshot().consultation;
     if (actionRequest.current || loading || current !== consultation) return;
-    const recoverCity = confirmed.current !== current && action.type === "setCity";
-    if (confirmed.current !== current && !recoverCity) return;
-    const { context, signal } = session.begin(recoverCity ? "restore" : "change");
+    if (confirmed.current !== current) return;
+    const { context, signal } = session.begin("change");
     actionRequest.current = context.requestId;
     setError("");
     setChanging(true);
     try {
-      // A city removed from a new catalog prevents preview until the user selects another location.
-      const result = recoverCity
-        ? await requestBuild({ ...context, cityId: action.cityId }, signal)
-        : await requestBuild(context, signal, action);
+      const result = await requestBuild(context, signal, action);
       if (await session.accept(result, result.build)) {
         confirmed.current = session.getSnapshot().consultation;
         setBuild(result.build);
@@ -118,15 +113,26 @@ export function ConfiguratorRoute({ cityPicker, consultation, session }: Configu
   const hasStarter = categories.filter(({ starter }) => starter)
     .every(({ id }) => lines.some(({ product }) => product?.category === id));
 
-  const occupiedMemorySlots = currentBuild?.checks.find(
+  const memorySlots = currentBuild?.checks.find(
     ({ ruleId, state }) => (ruleId === "34.2" || ruleId === "34.2A") && state !== "not_applicable",
-  )?.resources.find(({ id }) => id === "dimmSlots")?.required;
+  )?.resources.find(({ id }) => id === "dimmSlots");
+  const budget = consultation.needs.budgetKzt;
+  const subtotal = currentBuild?.knownTotalKzt;
+  const excess = budget != null && subtotal != null ? Math.max(0, subtotal - budget) : 0;
+  const overBudget = excess > 0 && (
+    <p className="config-warning">Превышение бюджета {currentBuild?.incompletePrice && "минимум "}
+      на {priceFormat.format(excess)} ₸</p>
+  );
+  const power = currentBuild?.recommendations.find(({ ruleId }) => ruleId === "power");
+  const powerWarning = currentBuild?.recommendations.find(({ ruleId }) => ruleId === "power-warning");
+  const speed = currentBuild?.recommendations.find(({ ruleId }) => ruleId === "memory-speed");
 
   function updateBudget(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = new FormData(event.currentTarget).get("budgetKzt");
     if (typeof value !== "string") return;
-    const budgetKzt = value === "" ? null : Number(value);
+    const digits = value.replace(/\s/g, "");
+    const budgetKzt = digits === "" ? null : /^\d+$/.test(digits) ? Number(digits) : NaN;
     if (budgetKzt !== null && (!Number.isSafeInteger(budgetKzt) || budgetKzt < 0)) {
       setError("Укажите бюджет целым числом в тенге.");
       return;
@@ -157,28 +163,29 @@ export function ConfiguratorRoute({ cityPicker, consultation, session }: Configu
       <div className="config-start">
         <section className="config-surface" aria-busy={loading || changing}>
           <h2>Комплектующие</h2>
-          <fieldset disabled={loading || changing}>
-            <CityPicker {...cityPicker} onCityChange={(cityId) => {
-              if (cityId !== consultation.cityId) void change({ type: "setCity", cityId });
-            }} />
-          </fieldset>
           <fieldset disabled={locked}>
-            <form className="component-row flex-wrap" onSubmit={updateBudget}>
+            <form className="budget-form" onSubmit={updateBudget}>
               <label>
                 Бюджет, ₸
                 <input
                   className="component-action"
-                  key={consultation.sessionId + ":" + consultation.needs.budgetKzt}
-                  type="number"
+                  key={consultation.sessionId + ":" + budget}
+                  type="text"
+                  inputMode="numeric"
                   name="budgetKzt"
-                  min={0}
-                  max={Number.MAX_SAFE_INTEGER}
-                  step={1}
-                  defaultValue={consultation.needs.budgetKzt ?? ""}
+                  defaultValue={budget == null ? "" : priceFormat.format(budget)}
+                  onBlur={(event) => {
+                    const input = event.currentTarget;
+                    const digits = input.value.replace(/\s/g, "");
+                    if (/^\d+$/.test(digits) && Number.isSafeInteger(Number(digits))) {
+                      input.value = priceFormat.format(Number(digits));
+                    }
+                  }}
                 />
               </label>
               <button className="component-action" type="submit">Применить бюджет</button>
             </form>
+            {overBudget}
           </fieldset>
           {error && <p role="alert">{error}</p>}
           {!loading && !changing && confirmed.current !== consultation && (
@@ -192,81 +199,120 @@ export function ConfiguratorRoute({ cityPicker, consultation, session }: Configu
               const selected = lines.filter(({ product }) => product?.category === id);
               const canSelect = starter || hasStarter;
               if (!canSelect && selected.length === 0) return null;
-              const addLabel = selected.length === 0 ? "Выбрать" : "Добавить ещё";
+              const empty = selected.length === 0;
+              const addLabel = empty ? "Выбрать" : "Добавить ещё";
+              function replacement(line: typeof selected[number]) {
+                const unavailable = !line.owned && (!line.product?.priceKzt || line.product.availability === "unavailable");
+                const label = unavailable ? "Подобрать аналог" : "Заменить";
+                return canSelect && (
+                  <PartPicker
+                    key={line.lineId + ":" + consultation.revision}
+                    action={{ type: "replace", lineId: line.lineId, owned: line.owned }}
+                    category={id} categoryName={name} cityId={consultation.cityId}
+                    catalogVersion={consultation.catalogVersion} onChoose={choose}
+                    trigger={
+                      <button className="component-action" type="button" disabled={locked}
+                        aria-label={label + ": " + (line.product?.title ?? line.sku)}>
+                        <ArrowLeftRight size={16} aria-hidden="true" />{label}
+                      </button>
+                    }
+                  />
+                );
+              }
               return (
-                <li key={id}>
-                  <div className="component-row">
-                    <span className="component-name">{name}</span>
-                    {canSelect && (selected.length === 0 || repeat) && (
+                <li key={id} className="component-group">
+                  <div className={"component-row" + (empty ? " empty-slot" : "")}>
+                    <h3 className="component-name">{name}</h3>
+                    {canSelect && (empty || repeat) && (
                       <PartPicker
                         key={consultation.sessionId + ":" + consultation.revision}
                         action={{ type: "add" }}
-                        category={id}
-                        categoryName={name}
-                        cityId={consultation.cityId}
-                        catalogVersion={consultation.catalogVersion}
-                        onChoose={choose}
+                        category={id} categoryName={name} cityId={consultation.cityId}
+                        catalogVersion={consultation.catalogVersion} onChoose={choose}
                         trigger={
-                          <button
-                            className="component-action"
-                            type="button"
-                            aria-label={addLabel + ": " + name}
-                            disabled={locked}
-                          >
-                            <Plus size={17} aria-hidden="true" />
-                            {addLabel}
+                          <button className="component-action" type="button" disabled={locked}
+                            aria-label={addLabel + ": " + name}>
+                            <Plus size={17} aria-hidden="true" />{addLabel}
                           </button>
                         }
                       />
                     )}
                   </div>
-                  {id === "memory" && occupiedMemorySlots != null && (
-                    <p className="config-note">Занято слотов памяти: {priceFormat.format(occupiedMemorySlots)}</p>
+                  {id === "memory" && memorySlots?.required != null && (
+                    <p className={memorySlots.available != null && memorySlots.required > memorySlots.available ? "config-warning" : "config-note"}>
+                      Занято слотов ОЗУ: {memorySlots.required}{memorySlots.available != null && " из " + memorySlots.available}
+                    </p>
                   )}
-                  {selected.length > 0 && (
-                    <ul className="component-list">
-                      {selected.map(({ lineId, product, sku, quantity, owned }) => (
-                        <li key={lineId} className="component-row flex-wrap">
-                          <span className="component-name basis-full sm:basis-auto">{product?.title ?? sku} · {quantity} шт.</span>
-                          <label>
-                            <input type="checkbox" checked={owned} disabled={locked || (!owned && !product?.canMarkOwned)}
-                              onChange={(event) => void change({ type: "setOwned", lineId, owned: event.currentTarget.checked })}
-                            />
-                            Уже есть
-                          </label>
-                          {canSelect && (
-                            <PartPicker
-                              key={consultation.sessionId + ":" + consultation.revision}
-                              action={{ type: "replace", lineId }}
-                              category={id}
-                              categoryName={name}
-                              cityId={consultation.cityId}
-                              catalogVersion={consultation.catalogVersion}
-                              onChoose={choose}
-                              trigger={
-                                <button className="component-action" type="button" disabled={locked}
-                                  aria-label={"Заменить: " + (product?.title ?? sku)}
-                                >Заменить</button>
-                              }
-                            />
-                          )}
-                          <button className="component-action" type="button" disabled={locked}
-                            aria-label={"Удалить: " + (product?.title ?? sku)}
-                            onClick={() => void change({ type: "remove", lineId })}
-                          >Удалить</button>
-                        </li>
-                      ))}
+                  {id === "psu" && powerWarning && <p className="config-warning">{powerWarning.text}</p>}
+                  {id === "memory" && speed && <p className="config-warning">{speed.text}</p>}
+                  {!empty && (
+                    <ul>
+                      {selected.map((line) => {
+                        const { lineId, product, sku, quantity, owned } = line;
+                        const rowPrice = product?.priceKzt && product.availability !== "unavailable"
+                          ? priceFormat.format(product.priceKzt * quantity) + " ₸" : null;
+                        const unavailable = rowPrice === null;
+                        const title = productName(product?.title ?? sku);
+                        return (
+                          <li key={lineId} className="selected-part" id={`part-${lineId}`} tabIndex={-1}>
+                            <div className="part-info">
+                              <strong>{title}</strong>
+                              <p className="config-note">{owned ? "0 ₸ (уже есть)" : unavailable
+                                ? "Нет в продаже или цена не подтверждена"
+                                : rowPrice +
+                                  (product?.estimateOnly ? " · Ориентировочная цена" : "")}</p>
+                              {owned && unavailable && <p className="config-note">Недоступно для покупки</p>}
+                              {!canSelect && !owned && unavailable && (
+                                <p className="config-note">Для подбора аналога выберите видеокарту, память и процессор.</p>
+                              )}
+                              {product?.reviewRequired && <p className="config-note">Характеристики требуют сверки</p>}
+                              {product?.specs && Object.keys(product.specs).length ? <ProductSpecs specs={product.specs} /> :
+                                <p className="config-note">Характеристики производителя пока недоступны</p>}
+                            </div>
+                            <div className="component-row">
+                              {repeat && (
+                                <div className="quantity" role="group" aria-label={"Количество: " + title}>
+                                  <button type="button" disabled={locked || quantity <= 1} aria-label="Уменьшить количество"
+                                    onClick={() => void change({ type: "setQuantity", lineId, quantity: quantity - 1 })}>
+                                    <Minus size={17} aria-hidden="true" />
+                                  </button>
+                                  <output>{quantity}</output>
+                                  <button type="button" disabled={locked || !canSelect || (!owned && unavailable) || quantity >= Number.MAX_SAFE_INTEGER}
+                                    aria-label="Увеличить количество"
+                                    onClick={() => void change({ type: "setQuantity", lineId, quantity: quantity + 1 })}>
+                                    <Plus size={17} aria-hidden="true" />
+                                  </button>
+                                </div>
+                              )}
+                              <label className="owned">
+                                <input type="checkbox" checked={owned}
+                                  disabled={locked || (owned ? unavailable : !product?.canMarkOwned)}
+                                  onChange={(event) => void change({ type: "setOwned", lineId, owned: event.currentTarget.checked })}
+                                />
+                                Уже есть
+                              </label>
+                              <div className="part-actions">
+                                {replacement(line)}
+                                <button className="component-action remove-part" type="button" disabled={locked}
+                                  aria-label={"Удалить: " + title} onClick={() => void change({ type: "remove", lineId })}>
+                                  <Trash2 size={16} aria-hidden="true" />Удалить
+                                </button>
+                              </div>
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </li>
               );
             })}
             {lines.filter(({ product }) => product === null).map(({ lineId, sku }) => (
-              <li className="component-row" key={lineId}>
+              <li className="component-row" key={lineId} id={`part-${lineId}`} tabIndex={-1}>
                 <span className="component-name">{sku}{currentBuild && " · Нет данных в каталоге"}</span>
                 <button className="component-action" type="button" disabled={locked}
                   onClick={() => void change({ type: "remove", lineId })}
-                >Удалить</button>
+                ><Trash2 size={16} aria-hidden="true" />Удалить</button>
               </li>
             ))}
           </ul>
@@ -274,34 +320,59 @@ export function ConfiguratorRoute({ cityPicker, consultation, session }: Configu
         <section className="config-surface config-summary" aria-live="polite">
           <div>
             <h2>Ваша конфигурация</h2>
+            <p className="config-total">
+              {subtotal != null ? priceFormat.format(subtotal) + " ₸" : "—"}
+            </p>
             {currentBuild && lines.length > 0 && (
               <p className="config-note">{currentBuild.completed ? "Состав заполнен" : "Состав не заполнен"}</p>
             )}
-            {currentBuild && !currentBuild.incompletePrice && (currentBuild.overBudgetKzt ?? 0) > 0 && (
-              <p className="config-note">Превышение бюджета: {priceFormat.format(currentBuild.overBudgetKzt ?? 0)} ₸</p>
+            {budget != null && (
+              <div className="budget-status">
+                <p>Бюджет {priceFormat.format(budget)} ₸</p>
+                {budget > 0 && subtotal != null && (
+                  <progress aria-label="Расход бюджета" value={Math.min(budget, subtotal)} max={budget}
+                    className={excess > 0 ? "over-budget" : undefined} />
+                )}
+                {overBudget}
+              </div>
             )}
-            {currentBuild?.incompletePrice && <p className="config-note">Не все цены подтверждены</p>}
+            {powerWarning && <p className="config-warning">{powerWarning.text}</p>}
+            {power && <p className="power-estimate">{power.text}</p>}
+            {currentBuild?.checks.filter(({ state }) => state === false).map(({ ruleId, reason }) => (
+              <p key={ruleId} className="config-warning">{reason}</p>
+            ))}
+            {currentBuild?.incompletePrice && (
+              <p className="config-note">
+                Сумма неполная. Позиций без цены — {lines.filter(({ owned, product }) => !owned && (!product?.priceKzt || product.availability === "unavailable")).length}
+              </p>
+            )}
+            {lines.some(({ owned, product }) => !owned && product?.estimateOnly) && (
+              <p className="config-note">Ориентировочная стоимость по витринным ценам</p>
+            )}
+            {currentBuild && lines.length > 0 && (currentBuild.checks.length === 0 || lines.some(({ product }) => product?.estimateOnly)) && (
+              <p className="config-note">Полная совместимость не проверена</p>
+            )}
             {currentBuild && lines.length === 0 && <p className="config-note">Комплектующие ещё не выбраны</p>}
             {loading && <p className="config-note">Проверяем сборку…</p>}
           </div>
-          <span className="config-total">
-            {currentBuild?.knownTotalKzt != null ? priceFormat.format(currentBuild.knownTotalKzt) + " ₸" : "—"}
-          </span>
+          <div className="consult-bar">
+            <a href="/"><MessageCircle size={17} aria-hidden="true" />Перейти в чат</a>
+          </div>
         </section>
       </div>
       {currentBuild && (
         <CompatibilityPanel
           checks={currentBuild.checks}
-          recommendations={currentBuild.recommendations}
-          lines={lines.map(({ lineId, product, sku }) => ({ lineId, title: product?.title ?? sku }))}
+          recommendations={currentBuild.recommendations.filter((item) => item !== power && item !== speed && item !== powerWarning)}
+          lines={lines.map(({ lineId, product, sku, quantity }) => ({
+            lineId,
+            anchorId: `part-${lineId}`,
+            category: categories.find(({ id }) => id === product?.category)?.name,
+            title: productName(product?.title ?? sku),
+            quantity,
+          }))}
         />
       )}
-      <div className="consult-bar">
-        <a href="/">
-          <MessageCircle size={17} aria-hidden="true" />
-          Перейти в чат
-        </a>
-      </div>
     </main>
   );
 }

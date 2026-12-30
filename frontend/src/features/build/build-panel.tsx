@@ -1,3 +1,5 @@
+import { ArrowLeftRight, Trash2 } from "lucide-react";
+import { Accordion } from "../accordion";
 import { useId, useState } from "react";
 import type { Product } from "../../api/catalog";
 import type { Line, Needs } from "../../session/types";
@@ -152,7 +154,7 @@ function BuildRow({ line, category, canSelect, pending, onSelect, onChange }: Bu
             disabled={pending || !canSelect}
             onClick={() => onSelect({ type: "replace", category, lineId })}
           >
-            Заменить
+            <ArrowLeftRight size={16} aria-hidden="true" />Заменить
           </button>
           <button
             type="button"
@@ -160,7 +162,7 @@ function BuildRow({ line, category, canSelect, pending, onSelect, onChange }: Bu
             disabled={pending}
             onClick={() => onChange({ type: "remove", lineId })}
           >
-            Удалить
+            <Trash2 size={16} aria-hidden="true" />Удалить
           </button>
         </div>
       </div>
@@ -203,10 +205,9 @@ export function BuildPanel({ build, pending = false, actionError, onSelect, onCh
 
           if (category.optional && lines.length === 0 && build.needs.peripherals.length === 0) {
             return (
-              <details key={category.id} className="build-group">
-                <summary>{category.label}</summary>
+              <Accordion key={category.id} className="build-group" title={category.label}>
                 {addButton}
-              </details>
+              </Accordion>
             );
           }
 
