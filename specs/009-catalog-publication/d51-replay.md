@@ -1,5 +1,11 @@
 # №26 · Воспроизведение пилота D-51
 
+## Штатная синтетическая репетиция
+
+Из `backend/` выполните `go test -count=1 -v ./internal/jobs/catalog -run '^TestSyntheticPilotCatalogRefresh$'` на Go 1.27.5. Тест использует отдельную SQLite, служебный HTTP API для синтетических входов, штатные `Prepare`, `Activate` и `Rollback`, а также публичный API с обходом курсоров. Прежняя версия состоит из 100 SKU. Обновляются 39 строк GPU/RAM/CPU, 61 возвращается без изменений. Проверяются идентичность, цена, города, происхождение характеристик в паспортах и восстановление прежней выдачи. Пропущенный SKU, смена категории и отсутствие подтверждённой ревизии дают отдельные отказы. Тестовые данные не подтверждают допуск реального ассортимента.
+
+В PR №39 исправлен вызов фикстуры: параметр `until` типа `time.Time` получает нулевое значение `time.Time{}`. На существующем Windows Go 1.27.5 с `GOTOOLCHAIN=local`, `CGO_ENABLED=0`, `GOPROXY=off` и `GOSUMDB=off` адресный прогон выдал `=== RUN   TestSyntheticPilotCatalogRefresh` и `--- PASS: TestSyntheticPilotCatalogRefresh (0.82s)`. Полные `go test -count=1 ./...`, `go vet ./...` из `backend/` и `git diff --check` прошли. CI `Backend image` проверяет сборку образа, тест выполнен отдельно.
+
 База `c54efbfe876b5ef15a21880c776e1fd200e8f6c3`. Действующая Wiki `fbe61653355a966bab4519ac90a315edae404ec1`, [D-51](https://github.com/ytvee-dev/game-setup-configurator/wiki/decisions-decision-log#d-51), [Q-06](https://github.com/ytvee-dev/game-setup-configurator/wiki/00-project-memory-open-questions#q-06). Детали [матрицы](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/98059e7dd19e3df9cfa6e9c85cd9fae6a28934b4/04-domain/specifications/catalog-admission.md) и [импорта](https://github.com/ytvee-dev/gaming-setup-configurator-wiki/blob/98059e7dd19e3df9cfa6e9c85cd9fae6a28934b4/04-domain/data-sources/import.md) сверены на архивной ревизии.
 
 ## Повтор проверки
