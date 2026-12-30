@@ -2,6 +2,11 @@
 set -euo pipefail
 umask 077
 
+if [[ ${SSH_ORIGINAL_COMMAND:-} == c7-route-check ]]; then
+    printf '%s\n' c7-route-ok
+    exit
+fi
+
 # Install outside the checkout and invoke as an SSH forced command with fixed paths.
 checkout=$(realpath "${1:?pass the repository directory}")
 runtime=$(realpath "${2:?pass the runtime directory}")

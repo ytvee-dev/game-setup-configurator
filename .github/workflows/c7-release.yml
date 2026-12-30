@@ -5,12 +5,14 @@ on:
     paths: ['deploy/**', '.github/workflows/**']
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   release-tests:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -20,6 +22,7 @@ jobs:
           bash deploy/test-sync.sh
           bash deploy/test-release.sh
           python3 deploy/test-catalog.py
+          bash deploy/test-c7-ssh.sh
 
   backend:
     if: github.event_name == 'push'
@@ -30,63 +33,51 @@ jobs:
     uses: ./.github/workflows/frontend-build.yml
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected
     needs: [backend, frontend, release-tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    permissions: {}
     environment: c7
     steps:
+      - name: Report inactive delivery
+        if: vars.C7_RELEASE_ENABLED != 'true'
+        run: echo 'c7 delivery is disabled during setup.'
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: vars.C7_RELEASE_ENABLED == 'true'
+        with:
+          persist-credentials: false
       - name: Release the verified SHA
+        if: vars.C7_RELEASE_ENABLED == 'true'
         env:
           C7_GATEWAY_KEY: ${{ secrets.C7_GATEWAY_KEY }}
           C7_SSH_KEY: ${{ secrets.C7_SSH_KEY }}
-          C7_KNOWN_HOSTS: ${{ vars.C7_KNOWN_HOSTS }}
-          C7_GATEWAY_HOST: ${{ vars.C7_GATEWAY_HOST }}
-          C7_GATEWAY_USER: ${{ vars.C7_GATEWAY_USER }}
-          C7_SSH_HOST: ${{ vars.C7_SSH_HOST }}
-          C7_SSH_USER: ${{ vars.C7_SSH_USER }}
+          C7_KNOWN_HOSTS: ${{ secrets.C7_KNOWN_HOSTS }}
+          C7_GATEWAY_HOST: ${{ secrets.C7_GATEWAY_HOST }}
+          C7_GATEWAY_PORT: ${{ secrets.C7_GATEWAY_PORT }}
+          C7_GATEWAY_USER: ${{ secrets.C7_GATEWAY_USER }}
+          C7_SSH_HOST: ${{ secrets.C7_SSH_HOST }}
+          C7_SSH_USER: ${{ secrets.C7_SSH_USER }}
           CI_BACKEND_ID: ${{ needs.backend.outputs.image_id }}
           CI_FRONTEND_ID: ${{ needs.frontend.outputs.image_id }}
-        run: |
-          set -euo pipefail
-          umask 077
-          : "${C7_GATEWAY_KEY:?configure the c7 environment}"
-          : "${C7_SSH_KEY:?configure the c7 environment}"
-          : "${C7_KNOWN_HOSTS:?configure the c7 environment}"
-          for host in "$C7_GATEWAY_HOST" "$C7_SSH_HOST"; do
-            [[ "$host" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || exit 2
-          done
-          for user in "$C7_GATEWAY_USER" "$C7_SSH_USER"; do
-            [[ "$user" =~ ^[a-z_][a-z0-9_-]*$ ]] || exit 2
-          done
-          dir=$(mktemp -d)
-          trap 'rm -rf -- "$dir"' EXIT
-          printf '%s\n' "$C7_GATEWAY_KEY" > "$dir/gateway-key"
-          printf '%s\n' "$C7_SSH_KEY" > "$dir/key"
-          printf '%s\n' "$C7_KNOWN_HOSTS" > "$dir/known_hosts"
-          unset C7_GATEWAY_KEY C7_SSH_KEY
-          cat > "$dir/config" <<EOF
-          Host c7-gateway
-            HostName $C7_GATEWAY_HOST
-            HostKeyAlias c7-gateway
-            User $C7_GATEWAY_USER
-            IdentityFile $dir/gateway-key
-          Host c7-target
-            HostName $C7_SSH_HOST
-            HostKeyAlias c7-target
-            User $C7_SSH_USER
-            IdentityFile $dir/key
-            ProxyJump c7-gateway
-          Host *
-            UserKnownHostsFile $dir/known_hosts
-            GlobalKnownHostsFile /dev/null
-            StrictHostKeyChecking yes
-            IdentitiesOnly yes
-            BatchMode yes
-            ConnectTimeout 15
-            ServerAliveInterval 15
-            ServerAliveCountMax 4
-          EOF
-          [[ "$CI_BACKEND_ID" =~ ^sha256:[0-9a-f]{64}$ && "$CI_FRONTEND_ID" =~ ^sha256:[0-9a-f]{64}$ ]]
-          ssh -F "$dir/config" -T c7-target "$GITHUB_SHA $CI_BACKEND_ID $CI_FRONTEND_ID"
+        run: bash deploy/c7-ssh.sh release
+
+  probe:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment: c7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the c7 route without releasing
+        env:
+          C7_GATEWAY_KEY: ${{ secrets.C7_GATEWAY_KEY }}
+          C7_SSH_KEY: ${{ secrets.C7_SSH_KEY }}
+          C7_KNOWN_HOSTS: ${{ secrets.C7_KNOWN_HOSTS }}
+          C7_GATEWAY_HOST: ${{ secrets.C7_GATEWAY_HOST }}
+          C7_GATEWAY_PORT: ${{ secrets.C7_GATEWAY_PORT }}
+          C7_GATEWAY_USER: ${{ secrets.C7_GATEWAY_USER }}
+          C7_SSH_HOST: ${{ secrets.C7_SSH_HOST }}
+          C7_SSH_USER: ${{ secrets.C7_SSH_USER }}
+        run: bash deploy/c7-ssh.sh probe
