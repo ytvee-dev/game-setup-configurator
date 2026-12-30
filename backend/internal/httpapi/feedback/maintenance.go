@@ -13,18 +13,23 @@ import (
 
 func privateMode(info os.FileInfo) bool { return info.Mode().Perm()&0077 == 0 }
 
-func startFeedback(app core.App, enabled bool) *lifecycle {
-	live, liveErr := privateDir(os.Getenv("GSC_FEEDBACK_DATA_DIR"))
-	copy, copyErr := privateDir(os.Getenv("GSC_FEEDBACK_COPY_DIR"))
-	evidence, evidenceErr := privateDir(os.Getenv("GSC_FEEDBACK_EVIDENCE_DIR"))
-	main, err := filepath.EvalSymlinks(app.DataDir())
+type maintenancePaths struct {
+	live, copy, evidence string
+}
+
+func inspectMaintenance(dataDir string) (maintenancePaths, error) {
+	var paths maintenancePaths
+	main, err := filepath.EvalSymlinks(dataDir)
 	if err != nil {
-		return nil
+		return paths, err
 	}
 	main, err = filepath.Abs(main)
 	if err != nil {
-		return nil
+		return paths, err
 	}
+	live, liveErr := privateDir(os.Getenv("GSC_FEEDBACK_DATA_DIR"))
+	copy, copyErr := privateDir(os.Getenv("GSC_FEEDBACK_COPY_DIR"))
+	evidence, evidenceErr := privateDir(os.Getenv("GSC_FEEDBACK_EVIDENCE_DIR"))
 	if liveErr == nil && overlap(live, main) {
 		liveErr = errors.New("live overlaps PocketBase")
 	}
@@ -32,37 +37,74 @@ func startFeedback(app core.App, enabled bool) *lifecycle {
 		copyErr = errors.New("copy overlaps PocketBase")
 	}
 	if liveErr == nil && copyErr == nil && overlap(live, copy) {
-		return nil
+		return paths, errors.New("feedback directories overlap")
 	}
 	if evidenceErr == nil && (overlap(evidence, live) || overlap(evidence, copy) || overlap(evidence, main)) {
 		evidenceErr = errors.New("evidence directory overlaps data")
 	}
-	evidenceFile := ""
+	if liveErr == nil {
+		paths.live = filepath.Join(live, "feedback.sqlite")
+	}
+	if copyErr == nil {
+		paths.copy = filepath.Join(copy, "feedback-copy.sqlite")
+	}
 	if evidenceErr == nil {
-		evidenceFile = filepath.Join(evidence, "feedback-evidence.sqlite")
+		paths.evidence = filepath.Join(evidence, "feedback-evidence.sqlite")
 	}
-	maintain := func(now time.Time) error {
-		var liveCleanup, copyCleanup error
-		if liveErr == nil {
-			liveCleanup = cleanExisting(filepath.Join(live, "feedback.sqlite"), evidenceFile, false, now)
-		}
-		if copyErr == nil {
-			copyCleanup = cleanExisting(filepath.Join(copy, "feedback-copy.sqlite"), "", true, now)
-		}
-		return errors.Join(liveCleanup, copyCleanup)
+	return paths, errors.Join(liveErr, copyErr, evidenceErr)
+}
+
+// MaintainOffline performs one pass without bootstrapping PocketBase or opening HTTP.
+func MaintainOffline(dataDir string) error {
+	paths, err := inspectMaintenance(dataDir)
+	if err != nil {
+		return err
 	}
-	if liveErr != nil && copyErr != nil {
+	return paths.clean(time.Now())
+}
+
+func (p maintenancePaths) clean(now time.Time) error {
+	if p.evidence != "" {
+		info, err := os.Lstat(p.evidence)
+		if errors.Is(err, os.ErrNotExist) {
+			p.evidence = ""
+		} else if err != nil || !info.Mode().IsRegular() || !privateMode(info) {
+			return errors.Join(errors.New("invalid feedback evidence"), maintenancePaths{live: p.live, copy: p.copy}.cleanWith(now, cleanExistingDatabase))
+		}
+	}
+	return p.cleanWith(now, cleanExistingDatabase)
+}
+
+func (p maintenancePaths) cleanWith(now time.Time, open func(string, func(*sql.DB) error) error) error {
+	cleanTickets := func(path, evidence string, copy bool) error {
+		return open(path, func(db *sql.DB) error { return purgeDatabase(db, evidence, copy, now) })
+	}
+	err := errors.Join(cleanTickets(p.live, p.evidence, false), cleanTickets(p.copy, "", true))
+	// Keep evidence if either data directory could not be inspected or cleaned.
+	if err != nil || p.live == "" || p.copy == "" || p.evidence == "" {
+		return err
+	}
+	return open(p.evidence, func(db *sql.DB) error {
+		_, err := db.Exec("DELETE FROM lifecycle"+evidenceExpiry, now.Add(-keepCopy).UnixMilli(), now.Add(-keepClosed).UnixMilli())
+		return err
+	})
+}
+
+func startFeedback(app core.App, enabled bool) *lifecycle {
+	paths, configErr := inspectMaintenance(app.DataDir())
+	if paths.live == "" && paths.copy == "" {
 		return nil
 	}
-	startupErr := maintain(time.Now())
+	startupErr := paths.clean(time.Now())
 	var store *lifecycle
-	if enabled && startupErr == nil && evidenceErr == nil && liveErr == nil && copyErr == nil {
-		store, err = configure(app, live, copy, evidence)
+	if enabled && startupErr == nil && configErr == nil {
+		var err error
+		store, err = configure(app, filepath.Dir(paths.live), filepath.Dir(paths.copy), filepath.Dir(paths.evidence))
 		if err != nil {
 			app.Logger().Error("Feedback intake disabled by configuration")
 		}
 	}
-	cleanup := maintain
+	cleanup := paths.clean
 	if store != nil {
 		cleanup = store.clean
 	}
@@ -91,6 +133,13 @@ func startFeedback(app core.App, enabled bool) *lifecycle {
 
 // In disabled mode cleanup may open existing files but SQLite must never create any.
 func cleanExisting(path, evidence string, copy bool, now time.Time) error {
+	return cleanExistingDatabase(path, func(db *sql.DB) error { return purgeDatabase(db, evidence, copy, now) })
+}
+
+func cleanExistingDatabase(path string, clean func(*sql.DB) error) error {
+	if path == "" {
+		return nil
+	}
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -98,9 +147,19 @@ func cleanExisting(path, evidence string, copy bool, now time.Time) error {
 	if err != nil || !info.Mode().IsRegular() || !privateMode(info) {
 		return errors.New("private regular feedback database required")
 	}
-	return purgeExisting(path, evidence, copy, now)
+	db, err := sql.Open("sqlite", sqliteURI(path, "rw"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if err := setPragmas(db, "main"); err != nil {
+		return err
+	}
+	return clean(db)
 }
 
+// purgeExisting is used by fixtures on platforms without POSIX mode bits.
 func purgeExisting(path, evidence string, copy bool, now time.Time) error {
 	db, err := sql.Open("sqlite", sqliteURI(path, "rw"))
 	if err != nil {
@@ -111,21 +170,18 @@ func purgeExisting(path, evidence string, copy bool, now time.Time) error {
 	if err := setPragmas(db, "main"); err != nil {
 		return err
 	}
+	return purgeDatabase(db, evidence, copy, now)
+}
+
+func purgeDatabase(db *sql.DB, evidence string, copy bool, now time.Time) error {
 	if copy {
-		_, err = db.Exec("DELETE FROM tickets WHERE created <= ?", now.Add(-keepCopy).UnixMilli())
+		_, err := db.Exec("DELETE FROM tickets WHERE created <= ?", now.Add(-keepCopy).UnixMilli())
 		return err
 	}
 	cutoff := now.Add(-keepClosed).UnixMilli()
-	_, err = db.Exec("DELETE FROM tickets WHERE closed <= ?", cutoff)
+	_, err := db.Exec("DELETE FROM tickets WHERE closed <= ?", cutoff)
 	if err != nil || evidence == "" {
 		return err
-	}
-	info, err := os.Lstat(evidence)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil || !info.Mode().IsRegular() || !privateMode(info) {
-		return errors.New("invalid feedback evidence")
 	}
 	if _, err = db.Exec("ATTACH DATABASE ? AS evidence", sqliteURI(evidence, "ro")); err != nil {
 		return err

@@ -20,6 +20,7 @@ import (
 
 const keepClosed = 14 * 24 * time.Hour
 const keepCopy = 30 * 24 * time.Hour
+const evidenceExpiry = " WHERE created <= ? AND closed <= ?"
 
 type lifecycle struct {
 	db       *sql.DB
@@ -196,7 +197,7 @@ func (s *lifecycle) transact(now time.Time, fn func(*sql.Tx) error) error {
 	if _, err := tx.Exec("DELETE FROM reserve.tickets WHERE created <= ?", now.Add(-keepCopy).UnixMilli()); err != nil {
 		return err
 	}
-	if _, err := tx.Exec("DELETE FROM evidence.lifecycle WHERE created <= ? AND closed <= ?",
+	if _, err := tx.Exec("DELETE FROM evidence.lifecycle"+evidenceExpiry,
 		now.Add(-keepCopy).UnixMilli(), now.Add(-keepClosed).UnixMilli()); err != nil {
 		return err
 	}
