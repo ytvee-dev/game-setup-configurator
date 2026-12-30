@@ -81,17 +81,25 @@ func Search(app core.App, snapshot index.Snapshot, criteria Criteria, token stri
 		return Page{}, ErrUnknownCity
 	}
 
-	records, err := app.FindRecordsByFilter(collectionName, "version = {:version} && category = {:category}",
-		"", 0, 0, dbx.Params{"version": snapshot.Version, "category": criteria.Category})
+	// Search only needs the stored projection. Avoid building a PocketBase
+	// record with collection metadata and field values for every matching SKU.
+	var rows []struct {
+		ID      string `db:"id"`
+		SKU     string `db:"sku"`
+		Product string `db:"product"`
+	}
+	err = app.RecordQuery(collectionName).Select("id", "sku", "product").
+		Where(dbx.HashExp{"version": snapshot.Version, "category": criteria.Category}).
+		All(&rows)
 	if err != nil {
 		return Page{}, fmt.Errorf("read catalog projections: %w", err)
 	}
 	items := make([]Product, 0)
 	facets := make(map[string]map[string]struct{})
-	for _, record := range records {
-		product := Projection{SKU: record.GetString("sku"), Category: criteria.Category}
-		if err := record.UnmarshalJSONField("product", &product); err != nil {
-			return Page{}, fmt.Errorf("decode catalog projection %q: %w", record.Id, err)
+	for _, row := range rows {
+		product := Projection{SKU: row.SKU, Category: criteria.Category}
+		if err := json.Unmarshal([]byte(row.Product), &product); err != nil {
+			return Page{}, fmt.Errorf("decode catalog projection %q: %w", row.ID, err)
 		}
 		if !product.matchesText(criteria.Text) {
 			continue
