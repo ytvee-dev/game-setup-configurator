@@ -115,8 +115,11 @@ export function ChatRoute({ session, consultation, draft, onDraftChange, tempora
     pending.current = controller;
     try {
       const history = entries.slice(-12).map(({ role, content, proposals }) => ({
-        proposalSkus: role === "assistant" ? proposals.map(({ build }) =>
+        proposalSkus: role === "assistant" && proposals.every(({ build }) =>
+          build.revision + 1 === consultation.revision && build.catalogVersion === consultation.catalogVersion &&
+          build.cityId === consultation.cityId) ? proposals.map(({ build }) =>
           build.lines.map(({ sku }) => sku)) : undefined,
+        proposalRevision: role === "assistant" ? proposals[0]?.build.revision : undefined,
         role, content: (content + proposals.map(({ build }) =>
           " Предложение " + build.lines.map((l) => l.sku).join(", ") + " за " + build.knownTotalKzt + " ₸"
         ).join("")).slice(0, 900),
@@ -151,6 +154,7 @@ export function ChatRoute({ session, consultation, draft, onDraftChange, tempora
       const result = await requestBuild({ ...context, needs: build.needs, lines }, signal);
       const checked = result.build;
       if (checked.incompletePrice || checked.knownTotalKzt !== build.knownTotalKzt ||
+        checked.needs.budgetKzt !== build.needs.budgetKzt ||
         checked.checks.some((check) => check.state === false) ||
         checked.lines.length !== lines.length || checked.lines.some((line, i) =>
           line.sku !== lines[i]?.sku || line.product?.priceKzt !== build.lines[i]?.product?.priceKzt) ||
