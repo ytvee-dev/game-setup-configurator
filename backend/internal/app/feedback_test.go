@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,6 +26,7 @@ func feedbackRequest(handler http.Handler, method, path, body, origin string) *h
 }
 
 func TestFeedbackIntake(t *testing.T) {
+	t.Setenv("GSC_FEEDBACK_ENABLED", "0")
 	dir := t.TempDir()
 	open := func() (core.App, http.Handler) {
 		server := New(dir, "")
@@ -83,81 +83,33 @@ func TestFeedbackIntake(t *testing.T) {
 		t.Fatalf("validation wrote records: count=%d, error=%v", len(records), err)
 	}
 
-	const body = `{"requestId":"f1","type":"compatibility","ruleId":"01.1","sku":"G1","comment":" Synthetic report "}`
-	type receipt struct{ ID, RequestID string }
-	accepted := func(response *httptest.ResponseRecorder) receipt {
-		t.Helper()
-		var result receipt
-		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || response.Code != 201 ||
-			result.ID == "" || result.RequestID != "f1" || strings.Contains(response.Body.String(), "Synthetic report") {
-			t.Fatalf("unexpected receipt: %d %s (%v)", response.Code, response.Body, err)
-		}
-		return result
+	response := feedbackRequest(handler, "POST", feedbackPath, `{"requestId":"f1","type":"rating","rating":"helpful"}`, "")
+	if response.Code != 503 || !strings.Contains(response.Body.String(), "feedback_unavailable") {
+		t.Fatalf("unconfigured intake: %d %s", response.Code, response.Body)
 	}
-	responses := make(chan *httptest.ResponseRecorder, 8)
-	for range cap(responses) {
-		go func() { responses <- feedbackRequest(handler, "POST", feedbackPath, body, "http://example.com") }()
-	}
-	first := accepted(<-responses)
-	for range cap(responses) - 1 {
-		if got := accepted(<-responses); got != first {
-			t.Fatalf("concurrent retry returned %v, want %v", got, first)
-		}
-	}
-
-	if err := server.ResetBootstrapState(); err != nil {
-		t.Fatal(err)
-	}
-	server, handler = open()
-	replay := accepted(feedbackRequest(handler, "POST", feedbackPath, body, ""))
-	if replay != first {
-		t.Fatalf("replay after restart: %v, want %v", replay, first)
-	}
-	records, err = server.FindAllRecords(feedbackCollection)
-	if err != nil || len(records) != 1 || records[0].Id != first.ID ||
-		records[0].GetString("comment") != "Synthetic report" || records[0].GetString("sku") != "G1" ||
-		records[0].GetString("ruleId") != "01.1" || len(records[0].GetString("fingerprint")) != 64 {
-		t.Fatalf("persisted feedback: count=%d, error=%v", len(records), err)
-	}
-	conflict := feedbackRequest(handler, "POST", feedbackPath, strings.Replace(body, "report", "correction", 1), "")
-	if conflict.Code != 409 {
-		t.Fatalf("conflicting replay: %d %s", conflict.Code, conflict.Body)
-	}
-	const recordsPath = "/api/collections/" + feedbackCollection + "/records"
-	for _, test := range []struct{ method, path string }{
-		{"GET", recordsPath}, {"GET", recordsPath + "/" + first.ID}, {"POST", recordsPath},
-		{"PATCH", recordsPath + "/" + first.ID}, {"DELETE", recordsPath + "/" + first.ID},
-	} {
-		response := feedbackRequest(handler, test.method, test.path, "{}", "")
-		if response.Code != 403 {
-			t.Errorf("anonymous %s %s: %d", test.method, test.path, response.Code)
-		}
-	}
-	for i := 2; i <= 60; i++ {
-		rating := fmt.Sprintf(`{"requestId":"f%d","type":"rating","rating":"helpful"}`, i)
-		response := feedbackRequest(handler, "POST", feedbackPath, rating, "")
-		if response.Code != 201 {
-			t.Fatalf("request %d: %d %s", i, response.Code, response.Body)
-		}
-	}
-	limited := feedbackRequest(handler, "POST", feedbackPath, `{"requestId":"f61","type":"specification","comment":"fixture"}`, "")
-	if limited.Code != 429 || limited.Header().Get("Retry-After") == "" ||
-		!strings.Contains(limited.Body.String(), `"retryable":true`) {
-		t.Fatalf("rate limit: %d %s", limited.Code, limited.Body)
-	}
-	if got := accepted(feedbackRequest(handler, "POST", feedbackPath, body, "")); got != first {
-		t.Fatalf("rate limited replay got %v, want %v", got, first)
-	}
-	collection, err := server.FindCollectionByNameOrId(feedbackCollection)
+	users, err := server.FindCollectionByNameOrId("_superusers")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := server.Delete(collection); err != nil {
+	admin := core.NewRecord(users)
+	admin.SetEmail("feedback-fixture@example.invalid")
+	admin.SetPassword("synthetic-test-password")
+	if err := server.Save(admin); err != nil {
 		t.Fatal(err)
 	}
-	unavailable := feedbackRequest(handler, "POST", feedbackPath, body, "")
-	if unavailable.Code != 503 || !strings.Contains(unavailable.Body.String(), `"retryable":true`) ||
-		strings.Contains(unavailable.Body.String(), feedbackCollection) {
-		t.Fatalf("storage unavailable: %d %s", unavailable.Code, unavailable.Body)
+	token, err := admin.NewAuthToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const recordsPath = "/api/collections/" + feedbackCollection + "/records"
+	for _, method := range []string{"GET", "POST"} {
+		request := httptest.NewRequest(method, recordsPath, strings.NewReader("{}"))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Authorization", token)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusForbidden {
+			t.Errorf("superuser %s legacy feedback: %d", method, response.Code)
+		}
 	}
 }

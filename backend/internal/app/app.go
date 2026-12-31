@@ -26,6 +26,7 @@ func New(dataDir, serviceToken string) *pocketbase.PocketBase {
 func NewWithCatalog(dataDir, serviceToken string, verify publish.MissingVerifier) *pocketbase.PocketBase {
 	server := pocketbase.NewWithConfig(pocketbase.Config{DefaultDataDir: dataDir})
 	migratecmd.MustRegister(server, server.RootCmd, migratecmd.Config{})
+	feedback.ProtectLegacy(server)
 	catalogjobs.Register(server, os.Getenv("GSC_CATALOG_CONFIG"), verify)
 	server.OnServe().BindFunc(func(event *core.ServeEvent) error {
 		// Operators create the first superuser through the local CLI.
@@ -37,7 +38,7 @@ func NewWithCatalog(dataDir, serviceToken string, verify publish.MissingVerifier
 		pilot.POST("/configurator", manual.Configure)
 		pilot.POST("/preview", manual.Preview)
 		pilot.POST("/chat", configurator.Chat(server.DataDir()))
-		pilot.POST("/feedback", feedback.Post).Unbind(apis.DefaultActivityLoggerMiddlewareId)
+		feedback.Register(event, pilot)
 
 		service := event.Router.Group("/api/internal")
 		service.BindFunc(requireServiceToken(serviceToken))

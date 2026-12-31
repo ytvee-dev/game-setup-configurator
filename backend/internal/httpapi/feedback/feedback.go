@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -44,13 +45,16 @@ func reject(status int, code, message, field string) *failure {
 	return &failure{status: status, Code: code, Message: message, Field: field}
 }
 
-func Post(event *core.RequestEvent) error {
+func post(event *core.RequestEvent, store *lifecycle) error {
 	event.Response.Header().Set("Cache-Control", "no-store")
 	input, problem := readSubmission(event.Response, event.Request)
 	if problem != nil {
 		return sendFailure(event, input.RequestID, problem)
 	}
-	id, problem := save(event.App, input)
+	if store == nil {
+		return sendFailure(event, input.RequestID, unavailable())
+	}
+	id, problem := store.save(input, time.Now())
 	if problem != nil {
 		return sendFailure(event, input.RequestID, problem)
 	}

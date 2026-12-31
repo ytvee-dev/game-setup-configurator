@@ -49,6 +49,9 @@ export async function postFeedback(
     if (response.status === 409) {
       return { status: "conflict", message: "Повторите отправку, чтобы получить новый номер обращения." };
     }
+    if (response.status === 503 && "code" in data && data.code === "feedback_unavailable") {
+      return { status: "retry", message: "Приём обратной связи сейчас недоступен. Повторите отправку позже." };
+    }
     if (response.status === 429 && "retryAfterSeconds" in data &&
       typeof data.retryAfterSeconds === "number" && Number.isInteger(data.retryAfterSeconds) &&
       data.retryAfterSeconds > 0) {
