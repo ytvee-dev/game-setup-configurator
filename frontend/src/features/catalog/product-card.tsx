@@ -73,9 +73,10 @@ export function ProductCard({ product, onChoose, replaceOwned }: {
   const status = product.estimateOnly && product.availability === "unknown"
     ? "Наличие не проверено"
     : availabilityText[product.availability];
+  const estimate = product.estimateOnly || product.priceKzt === null;
   const selectLabel = replaceOwned === undefined
-    ? (product.estimateOnly ? "Добавить в смету" : "Добавить")
-    : (product.estimateOnly ? "Заменить в смете" : "Заменить");
+    ? (estimate ? "Добавить в смету" : "Добавить")
+    : (estimate ? "Заменить в смете" : "Заменить");
   const ownedLabel = replaceOwned ? "Заменить свою деталь" : "Уже есть";
 
   return (
@@ -102,7 +103,7 @@ export function ProductCard({ product, onChoose, replaceOwned }: {
           <button
             type="button"
             hidden={replaceOwned === true}
-            disabled={!product.selectable || !product.priceKzt || product.availability === "unavailable"}
+            disabled={!product.selectable || product.priceKzt === 0 || product.availability === "unavailable"}
             aria-label={selectLabel + ": " + product.title + ", " + product.sku}
             onClick={() => onChoose(product, false)}
           >

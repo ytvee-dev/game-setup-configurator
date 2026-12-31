@@ -81,7 +81,7 @@ func (projection Projection) forCity(cityID string) Product {
 		reason := "Наличие не подтверждено"
 		product.Reason = &reason
 	}
-	if product.Selectable && (product.PriceKzt == nil || *product.PriceKzt <= 0) {
+	if product.Selectable && product.PriceKzt != nil && *product.PriceKzt <= 0 {
 		product.Selectable = false
 		reason := "Цена не подтверждена"
 		product.Reason = &reason

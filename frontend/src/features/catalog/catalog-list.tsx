@@ -36,7 +36,7 @@ function CategoryCatalog({ replaceOwned, category, cityId, catalogVersion = null
   const [search, setSearch] = useState(emptySearch);
   const [showUnavailable, setShowUnavailable] = useState(replaceOwned === true);
   const criteria = useMemo(() => ({
-    ...search, category, cityId, limit: 6, purchasableOnly: !showUnavailable,
+    ...search, category, cityId, limit: 15, purchasableOnly: !showUnavailable,
   }), [search, category, cityId, showUnavailable]);
   const pages = useCatalogPages(criteria, catalogVersion);
   const result = pages.result;

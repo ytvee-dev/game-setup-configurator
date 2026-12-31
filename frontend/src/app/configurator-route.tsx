@@ -22,6 +22,11 @@ const categories = [
 ];
 const priceFormat = new Intl.NumberFormat("ru-KZ");
 
+function pricePending(product: ConfiguratorBuild["lines"][number]["product"]) {
+  return product?.priceKzt === null &&
+    (product.availability === "local" || product.availability === "delivery" || product.availability === "national");
+}
+
 type ConfiguratorRouteProps = {
   consultation: Consultation;
   session: ConsultationSession;
@@ -118,10 +123,10 @@ export function ConfiguratorRoute({ consultation, session }: ConfiguratorRoutePr
   )?.resources.find(({ id }) => id === "dimmSlots");
   const budget = consultation.needs.budgetKzt;
   const subtotal = currentBuild?.knownTotalKzt;
-  const excess = budget != null && subtotal != null ? Math.max(0, subtotal - budget) : 0;
+  const completePrice = currentBuild?.incompletePrice === false;
+  const excess = currentBuild?.overBudgetKzt ?? 0;
   const overBudget = excess > 0 && (
-    <p className="config-warning">Превышение бюджета {currentBuild?.incompletePrice && "минимум "}
-      на {priceFormat.format(excess)} ₸</p>
+    <p className="config-warning">Превышение бюджета на {priceFormat.format(excess)} ₸</p>
   );
   const power = currentBuild?.recommendations.find(({ ruleId }) => ruleId === "power");
   const powerWarning = currentBuild?.recommendations.find(({ ruleId }) => ruleId === "power-warning");
@@ -202,7 +207,8 @@ export function ConfiguratorRoute({ consultation, session }: ConfiguratorRoutePr
               const empty = selected.length === 0;
               const addLabel = empty ? "Выбрать" : "Добавить ещё";
               function replacement(line: typeof selected[number]) {
-                const unavailable = !line.owned && (!line.product?.priceKzt || line.product.availability === "unavailable");
+                const unavailable = !line.owned && !pricePending(line.product) &&
+                  (!line.product?.priceKzt || line.product.availability === "unavailable");
                 const label = unavailable ? "Подобрать аналог" : "Заменить";
                 return canSelect && (
                   <PartPicker
@@ -251,13 +257,14 @@ export function ConfiguratorRoute({ consultation, session }: ConfiguratorRoutePr
                         const { lineId, product, sku, quantity, owned } = line;
                         const rowPrice = product?.priceKzt && product.availability !== "unavailable"
                           ? priceFormat.format(product.priceKzt * quantity) + " ₸" : null;
-                        const unavailable = rowPrice === null;
+                        const pending = pricePending(product);
+                        const unavailable = rowPrice === null && !pending;
                         const title = productName(product?.title ?? sku);
                         return (
                           <li key={lineId} className="selected-part" id={`part-${lineId}`} tabIndex={-1}>
                             <div className="part-info">
                               <strong>{title}</strong>
-                              <p className="config-note">{owned ? "0 ₸ (уже есть)" : unavailable
+                              <p className="config-note">{owned ? "0 ₸ (уже есть)" : pending ? "Цена уточняется" : unavailable
                                 ? "Нет в продаже или цена не подтверждена"
                                 : rowPrice +
                                   (product?.estimateOnly ? " · Ориентировочная цена" : "")}</p>
@@ -329,7 +336,7 @@ export function ConfiguratorRoute({ consultation, session }: ConfiguratorRoutePr
             {budget != null && (
               <div className="budget-status">
                 <p>Бюджет {priceFormat.format(budget)} ₸</p>
-                {budget > 0 && subtotal != null && (
+                {completePrice && budget > 0 && subtotal != null && (
                   <progress aria-label="Расход бюджета" value={Math.min(budget, subtotal)} max={budget}
                     className={excess > 0 ? "over-budget" : undefined} />
                 )}
