@@ -52,40 +52,38 @@ export function Feedback() {
       }}>
         <h2 id={titleId}>Обратная связь</h2>
         <p id={noticeId} className="feedback-notice">Отправка пока недоступна</p>
-        <form noValidate onSubmit={(event) => event.preventDefault()}>
-          <fieldset className="feedback-fields">
-            <label>
-              Тип обращения
-              <select ref={typeSelect} value={type} onChange={(event) => {
-                const value = event.currentTarget.value;
-                if (value === "rating" || value === "specification" || value === "compatibility") {
-                  setType(value);
-                }
-              }}>
-                <option value="rating">Оценить ответ</option>
-                <option value="specification">Ошибка в характеристике</option>
-                <option value="compatibility">Ошибка совместимости</option>
-              </select>
-            </label>
-            {type === "rating" && (
-              <fieldset className="feedback-rating">
-                <legend>Оценка (обязательно)</legend>
-                <label><input type="radio" name="rating" value="helpful" required /> Полезно</label>
-                <label><input type="radio" name="rating" value="not_helpful" required /> Не помогло</label>
-              </fieldset>
-            )}
-            <label>
-              {type === "rating" ? "Комментарий (необязательно)" : "Описание ошибки (обязательно)"}
-              <textarea name="comment" rows={3} required={type !== "rating"} aria-describedby={`${noticeId}-privacy`} />
-            </label>
-            <small id={`${noticeId}-privacy`}>Не указывайте контакты, личные данные или переписку.</small>
-            <Accordion className="feedback-context" title="Добавить идентификаторы (необязательно)">
-              <label>SKU товара<input name="sku" /></label>
-              <label>ID правила<input name="ruleId" /></label>
-              <label>ID ответа<input name="answerId" /></label>
-            </Accordion>
-          </fieldset>
-        </form>
+        <fieldset className="feedback-fields">
+          <label>
+            Тип обращения
+            <select ref={typeSelect} value={type} onChange={(event) => {
+              const value = event.currentTarget.value;
+              if (value === "rating" || value === "specification" || value === "compatibility") {
+                setType(value);
+              }
+            }}>
+              <option value="rating">Оценить ответ</option>
+              <option value="specification">Ошибка в характеристике</option>
+              <option value="compatibility">Ошибка совместимости</option>
+            </select>
+          </label>
+          {type === "rating" && (
+            <fieldset className="feedback-rating">
+              <legend>Оценка (обязательно)</legend>
+              <label><input type="radio" name={noticeId} value="helpful" required /> Полезно</label>
+              <label><input type="radio" name={noticeId} value="not_helpful" required /> Не помогло</label>
+            </fieldset>
+          )}
+          <label>
+            {type === "rating" ? "Комментарий (необязательно)" : "Описание ошибки (обязательно)"}
+            <textarea rows={3} required={type !== "rating"} aria-describedby={`${noticeId}-privacy`} />
+          </label>
+          <small id={`${noticeId}-privacy`}>Не указывайте контакты, личные данные или переписку.</small>
+          <Accordion className="feedback-context" title="Добавить идентификаторы (необязательно)">
+            <label>SKU товара<input /></label>
+            <label>ID правила<input /></label>
+            <label>ID ответа<input /></label>
+          </Accordion>
+        </fieldset>
         <div className="feedback-actions">
           <button ref={closeButton} type="button" className="feedback-close" onClick={close}>
             Закрыть
