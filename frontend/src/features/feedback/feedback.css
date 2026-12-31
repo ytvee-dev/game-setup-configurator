@@ -63,8 +63,8 @@
   outline-offset: 2px;
 }
 
-.feedback-dialog [role="alert"]:not(:empty) {
-  margin-top: 8px;
+.feedback-notice {
+  margin-bottom: 12px;
   color: #962527;
 }
 
@@ -74,23 +74,12 @@
   margin-top: 12px;
 }
 
-.feedback-submit,
 .feedback-close {
   flex: 1;
   min-height: 44px;
   padding-inline: 12px;
   border-radius: 8px;
   font-weight: 600;
-}
-
-.feedback-submit {
-  background: var(--color-action);
-  color: var(--color-surface);
-}
-
-.feedback-submit[aria-disabled="true"] {
-  opacity: 0.65;
-  cursor: wait;
 }
 
 .feedback-close {
