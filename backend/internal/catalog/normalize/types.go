@@ -118,7 +118,7 @@ type Color struct {
 }
 
 // NormalizerVersion identifies the rules that assembled the passport.
-const NormalizerVersion = 1
+const NormalizerVersion = 2
 
 type Passport struct {
 	NormalizerVersion int

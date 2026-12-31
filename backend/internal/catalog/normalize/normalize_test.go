@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/ytvee-dev/gaming-setup-configurator-backend/internal/catalog/store"
@@ -120,6 +121,40 @@ func TestCoolingFallbackPreservesGroupedValues(t *testing.T) {
 	}
 	for _, field := range fields {
 		requireField(t, result, FieldKey{Name: field.name}, VerifiedFallback, field.value)
+	}
+}
+
+func TestCoolingAirflowComparesSingleMeasurement(t *testing.T) {
+	key := FieldKey{Name: "airflow"}
+	for _, tt := range []struct {
+		name, source, unit, want string
+	}{
+		{"decimal comma", "59,46 CFM", "", "59.46"},
+		{"decimal point", "72.73 CFM", "", "72.73"},
+		{"unit conflict", "59,46 CFM", "m³/h", ""},
+		{"conditional values", "60.6 CFM; 48.3 CFM с LSP", "", ""},
+		{"missing unit", "59,46", "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			in := fixtureInput(t, []occurrence{
+				rawField("", "Воздушный поток:", strconv.Quote(tt.source), tt.unit),
+			}, []occurrence{rawField("", "Airflow", `80`, "CFM")}, Found)
+			in.Profile.Fields = []FieldRule{{
+				Key: key, Unit: "CFM",
+				WhiteWind: &Selector{Name: "Воздушный поток:"}, Manufacturer: &Selector{Name: "Airflow"},
+			}}
+			result := normalizeFixture(t, in)
+			requireField(t, result, key, OfficialValue, "80")
+			if tt.want == "" {
+				if len(result.Differences) != 0 || len(result.Reviews) != 1 {
+					t.Fatalf("ambiguous retailer value must go to review: %#v", result)
+				}
+				return
+			}
+			if len(result.Differences) != 1 || string(result.Differences[0].WhiteWind.Data) != tt.want {
+				t.Fatalf("retailer measurement was not compared: %#v", result)
+			}
+		})
 	}
 }
 
