@@ -50,6 +50,11 @@ func normalizeValue(evidence Evidence, targetUnit string) (Value, bool) {
 }
 
 func normalizeMeasurement(text, unit, target string) (json.RawMessage, bool) {
+	if target == "CFM" && (unit == "" || unit == target) {
+		if number, found := strings.CutSuffix(text, " CFM"); found {
+			text, unit = strings.TrimSpace(number), target
+		}
+	}
 	if !decimal.MatchString(text) {
 		return nil, false
 	}
