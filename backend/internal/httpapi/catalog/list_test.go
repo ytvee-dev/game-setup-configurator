@@ -62,7 +62,7 @@ func TestCatalogPublishedProductsAvailability(t *testing.T) {
 			{"sku":"G1","category":"gpu","title":"Тест G1","manufacturerCode":"CODE-G1","url":"https://store.example/G1","images":[],"priceKzt":300000,"availability":"local","cities":["ala"],"observedAt":"2026-12-17T08:00:00Z","selectable":true,"canMarkOwned":true,"reason":null},
 			{"sku":"G4","category":"gpu","title":"Тест G4","manufacturerCode":"CODE-G4","url":"https://store.example/G4","images":[],"priceKzt":310000,"availability":"unavailable","cities":[],"observedAt":"2026-12-17T08:00:00Z","selectable":false,"canMarkOwned":true,"reason":"Нет в продаже"},
 			{"sku":"G5","category":"gpu","title":"Тест G5","manufacturerCode":"CODE-G5","url":"https://store.example/G5","images":[],"priceKzt":null,"availability":"unknown","cities":[],"observedAt":"2026-12-17T08:00:00Z","selectable":false,"canMarkOwned":true,"reason":"Наличие не подтверждено"},
-			{"sku":"G6","category":"gpu","title":"Тест G6","manufacturerCode":"CODE-G6","url":"https://store.example/G6","images":[],"priceKzt":null,"availability":"local","cities":["ala"],"observedAt":"2026-12-17T08:00:00Z","selectable":false,"canMarkOwned":true,"reason":"Цена не подтверждена"}
+			{"sku":"G6","category":"gpu","title":"Тест G6","manufacturerCode":"CODE-G6","url":"https://store.example/G6","images":[],"priceKzt":null,"availability":"local","cities":["ala"],"observedAt":"2026-12-17T08:00:00Z","selectable":true,"canMarkOwned":true,"reason":null}
 		],
 		"filters":[{"id":"brand","values":["Тест"]}],"nextCursor":null
 	}`)
@@ -107,7 +107,7 @@ func TestCatalogPublishedProductsAvailability(t *testing.T) {
 	if item := page.Items[0]; item.ManufacturerCode != nil || !slices.Equal(item.Images, cpu.Images) {
 		t.Fatalf("product details must retain nullable code and photo order: %+v", item)
 	}
-	if item := page.Items[0]; item.PriceKzt != nil || item.Selectable || !item.CanMarkOwned || item.Reason == nil || *item.Reason != "Цена не подтверждена" {
+	if item := page.Items[0]; item.PriceKzt != nil || !item.Selectable || !item.CanMarkOwned || item.Reason != nil {
 		t.Fatalf("a general price must not replace an unconfirmed local price: %+v", item)
 	}
 	available := url.Values{"category": {"gpu"}, "cityId": {"ala"}, "sort": {"priceAsc"}, "limit": {"1"}, "purchasableOnly": {"true"}}
@@ -121,7 +121,7 @@ func TestCatalogPublishedProductsAvailability(t *testing.T) {
 	available.Del("cursor")
 	available.Set("purchasableOnly", "true")
 	available.Set("limit", "15")
-	assertSKUs(t, readPage(t, handler, available), "G3", "G1")
+	assertSKUs(t, readPage(t, handler, available), "G3", "G1", "G6")
 
 }
 

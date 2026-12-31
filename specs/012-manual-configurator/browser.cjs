@@ -46,7 +46,9 @@ module.exports = async function verify(page) {
       },
       action,
     } });
-    check(request.status() === 422 && (await request.json()).code === code, "direct " + code);
+    const body = await request.json();
+    check(code ? request.status() === 422 && body.code === code : request.ok(), "direct " + (code ?? action.type));
+    return body;
   };
   const outcomes = [];
   try {
@@ -131,8 +133,26 @@ module.exports = async function verify(page) {
     await summary.getByText("Сумма неполная.", { exact: false }).waitFor();
     await total("30 000");
     check(!(await tab.locator("main").innerText()).includes("Превышение бюджета"), "GSC-05 hide excess");
-    await direct(partial.build, { type: "add", sku: "SSD-01", quantity: 1, owned: false }, "not_available");
-    outcomes.push("GSC-05: budget and partial sum after refresh; direct add without price pending");
+    const withoutSSD = await edit("Удалить: SSD-01");
+    const action = { type: "add", sku: "SSD-01", quantity: 1, owned: false };
+    const added = await direct(withoutSSD.build, action);
+    check(added.build.knownTotalKzt === 30000 && added.build.incompletePrice &&
+      added.build.overBudgetKzt === null && added.build.lines.find((line) => line.sku === "SSD-01")?.product.priceKzt === null,
+    "GSC-05 direct add without price");
+    for (const sku of ["SSD-Unknown", "SSD-Zero"]) {
+      await direct(withoutSSD.build, { ...action, sku }, "not_available");
+    }
+    await open("Выбрать: Накопители");
+    await dialog.getByRole("checkbox", { name: "Показывать отсутствующие" }).check();
+    for (const [label, sku] of [["Добавить в смету", "SSD-Unknown"], ["Добавить", "SSD-Zero"]]) {
+      check(await button(label + ": " + sku + ", " + sku).isDisabled(), "GSC-05 blocked " + sku);
+      check(await button("Уже есть: " + sku + ", " + sku).isEnabled(), "GSC-05 owned " + sku);
+    }
+    await edit("Добавить в смету: SSD-01, SSD-01");
+    await tab.locator(".selected-part").getByText("Цена уточняется").waitFor();
+    await total("30 000");
+    check(!(await tab.locator("main").innerText()).includes("Превышение бюджета"), "GSC-05 no excess after add");
+    outcomes.push("GSC-05: add confirmed stock without price, reject unknown stock and zero price, refresh partial sum");
     outcomes.push("GSC-07: 503/retry and IndexedDB restore");
 
     await open("Заменить: GPU-01");

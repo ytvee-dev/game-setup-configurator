@@ -22,6 +22,11 @@ const categories = [
 ];
 const priceFormat = new Intl.NumberFormat("ru-KZ");
 
+function pricePending(product: ConfiguratorBuild["lines"][number]["product"]) {
+  return product?.priceKzt === null &&
+    (product.availability === "local" || product.availability === "delivery" || product.availability === "national");
+}
+
 type ConfiguratorRouteProps = {
   consultation: Consultation;
   session: ConsultationSession;
@@ -202,7 +207,8 @@ export function ConfiguratorRoute({ consultation, session }: ConfiguratorRoutePr
               const empty = selected.length === 0;
               const addLabel = empty ? "Выбрать" : "Добавить ещё";
               function replacement(line: typeof selected[number]) {
-                const unavailable = !line.owned && (!line.product?.priceKzt || line.product.availability === "unavailable");
+                const unavailable = !line.owned && !pricePending(line.product) &&
+                  (!line.product?.priceKzt || line.product.availability === "unavailable");
                 const label = unavailable ? "Подобрать аналог" : "Заменить";
                 return canSelect && (
                   <PartPicker
@@ -251,13 +257,14 @@ export function ConfiguratorRoute({ consultation, session }: ConfiguratorRoutePr
                         const { lineId, product, sku, quantity, owned } = line;
                         const rowPrice = product?.priceKzt && product.availability !== "unavailable"
                           ? priceFormat.format(product.priceKzt * quantity) + " ₸" : null;
-                        const unavailable = rowPrice === null;
+                        const pending = pricePending(product);
+                        const unavailable = rowPrice === null && !pending;
                         const title = productName(product?.title ?? sku);
                         return (
                           <li key={lineId} className="selected-part" id={`part-${lineId}`} tabIndex={-1}>
                             <div className="part-info">
                               <strong>{title}</strong>
-                              <p className="config-note">{owned ? "0 ₸ (уже есть)" : unavailable
+                              <p className="config-note">{owned ? "0 ₸ (уже есть)" : pending ? "Цена уточняется" : unavailable
                                 ? "Нет в продаже или цена не подтверждена"
                                 : rowPrice +
                                   (product?.estimateOnly ? " · Ориентировочная цена" : "")}</p>

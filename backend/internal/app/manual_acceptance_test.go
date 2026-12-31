@@ -139,6 +139,9 @@ func manualAcceptanceProducts(second bool, observedAt time.Time) []query.Project
 	}
 	sold := product("GPU-Sold", "gpu", new(int64(31000)))
 	sold.CityOffers = nil
+	unknown := product("SSD-Unknown", "storage", nil)
+	unknown.CityOffers = nil
+	unknown.StockComplete = false
 	products := []query.Projection{
 		product("GPU-01", "gpu", new(int64(10000))),
 		sold,
@@ -146,6 +149,8 @@ func manualAcceptanceProducts(second bool, observedAt time.Time) []query.Project
 		product("RAM-02", "memory", new(int64(23000))),
 		product("CPU-01", "cpu", new(int64(7000))),
 		product("SSD-01", "storage", storagePrice),
+		unknown,
+		product("SSD-Zero", "storage", new(int64(0))),
 		product("PSU-01", "psu", new(int64(6000))),
 		estimate("Board-ATX", "motherboard", map[string]string{"PCB Form Factor": "ATX"}),
 		estimate("Case-Small", "case", map[string]string{"CPU Cooler Height Limit": "150mm", "Motherboard Support": "mATX"}),
